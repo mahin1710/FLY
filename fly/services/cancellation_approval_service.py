@@ -215,7 +215,7 @@ def initiate_cancellation_request(
             "originalPaidMinor": int(q_row["original_paid_minor"] or 0),
             "airlinePenaltyMinor": int(q_row["airline_penalty_minor"] or 0),
             "flyServiceFeeMinor": int(q_row["fly_service_fee_minor"] or 0),
-            "nonRefundableTaxesMinor": int(q_row["non_refundable_taxes_minor"] or 0),
+            "nonRefundableTaxesMinor": int(q_row["non_refundable_tax_minor"] or 0),
             "refundableAmountMinor": int(q_row["final_refund_minor"] or 0),
             "items": q_items,
         }
@@ -394,7 +394,7 @@ def resend_cancellation_otp(req_ref: str, user: dict, ip_address: str = None) ->
 
         req_row = cursor.execute(
             """
-            SELECT cr.*, b.dep_datetime, a.display_name, a.username, a.emailAddress as accountEmail,
+            SELECT cr.*, f.dep_datetime, a.display_name, a.username, a.emailAddress as accountEmail,
                    b.contact_email, da.city as depCity, da.IATA as depIATA, aa.city as arrCity, aa.IATA as arrIATA
             FROM cancellation_requests cr
             JOIN bookings b ON cr.id_booking = b.id

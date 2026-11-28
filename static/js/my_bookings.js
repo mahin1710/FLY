@@ -12,6 +12,7 @@
   const esc = s => window.FlyApi.escapeHtml(s);
 
   let allBookings = [];
+  let cancelReqByBooking = {};
   let activeTab = 'all';
 
   function showAlert(msg, isError) {
@@ -36,8 +37,18 @@
     }
 
     try {
-      const data = await window.FlyApi.get('/api/reservations/my');
+      const [data, reqData] = await Promise.all([
+        window.FlyApi.get('/api/reservations/my'),
+        window.FlyApi.get('/api/cancellations/requests/my').catch(() => ({ requests: [] }))
+      ]);
       allBookings = Array.isArray(data) ? data : [];
+      cancelReqByBooking = {};
+      const reqList = (reqData && Array.isArray(reqData.requests)) ? reqData.requests : [];
+      reqList.forEach(r => {
+        if (r && r.booking_reference && !cancelReqByBooking[r.booking_reference]) {
+          cancelReqByBooking[r.booking_reference] = r;
+        }
+      });
 
       const counts = { upcoming: 0, pending: 0, past: 0, cancelled: 0 };
       allBookings.forEach(b => { counts[classify(b)] += 1; });
@@ -73,6 +84,9 @@
       const badgeCls = st === 'CONFIRMED' ? 'fly-badge-success' : (st === 'PENDING_PAYMENT' ? 'fly-badge-warning' : 'fly-badge-danger');
       const ref = b.bookingReference || b.booking_reference;
       const pnr = b.pnrCode || b.pnr_code || ref;
+      const cReq = cancelReqByBooking[ref] || null;
+      const cStatus = cReq ? String(cReq.status || cReq.request_status || '').toUpperCase() : '';
+      const hasOpenCancelReq = ['OTP_PENDING', 'PENDING_ADMIN_APPROVAL', 'APPROVED', 'CANCELLATION_PROCESSING'].includes(cStatus);
 
       let actions = '';
       if (st === 'CONFIRMED' || st === 'PARTIALLY_CANCELLED') {
@@ -84,10 +98,18 @@
           actions += `<a href="/api/tickets/${encodeURIComponent(pnr)}/pdf?all=1" class="fly-btn fly-btn-outline">Download All Tickets</a>`;
         }
         actions += `<a href="/booking/status/${encodeURIComponent(ref)}" class="fly-btn fly-btn-outline">View Booking Details</a>`;
-        actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel Booking</a>`;
+        if (cStatus === 'OTP_PENDING') {
+          actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}?req=${encodeURIComponent(cReq.request_ref)}" class="fly-btn fly-btn-warning">Verify Cancellation OTP</a>`;
+        } else if (!hasOpenCancelReq) {
+          actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel Ticket</a>`;
+        }
       } else if (st === 'TICKETING_PENDING') {
         actions += `<a href="/booking/status/${encodeURIComponent(ref)}" class="fly-btn fly-btn-outline">Ticketing Pending</a>`;
-        actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel Before Issuance</a>`;
+        if (cStatus === 'OTP_PENDING') {
+          actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}?req=${encodeURIComponent(cReq.request_ref)}" class="fly-btn fly-btn-warning">Verify Cancellation OTP</a>`;
+        } else if (!hasOpenCancelReq) {
+          actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel Ticket</a>`;
+        }
       } else if (st === 'PENDING_PAYMENT') {
         actions += `<a href="/checkout?ref=${encodeURIComponent(ref)}" class="fly-btn fly-btn-primary">Complete Checkout (${b.secondsRemaining || 0}s left)</a>`;
         actions += `<button type="button" class="fly-btn fly-btn-outline" data-cancel-ref="${esc(ref)}">Release Lock</button>`;
@@ -96,6 +118,21 @@
         if (b.refundRef || st === 'CANCELLED' || st === 'REFUNDED') {
           actions += `<a href="/refunds/track/${encodeURIComponent(b.refundRef || ref)}" class="fly-btn fly-btn-primary">Track Refund</a>`;
         }
+      }
+
+      let cancelStatusBanner = '';
+      if (cReq) {
+        const cBadge = (cStatus === 'REJECTED') ? 'fly-badge-danger' : (['CANCELLED', 'APPROVED'].includes(cStatus) ? 'fly-badge-success' : 'fly-badge-warning');
+        const hist = Array.isArray(cReq.history) ? cReq.history : (Array.isArray(cReq.statusHistory) ? cReq.statusHistory : []);
+        const histText = hist.map(h => `${esc(h.to_status)} (${esc(h.created_at)})`).join(' → ');
+        cancelStatusBanner = `
+          <div style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--surface-alt);font-size:0.8rem;">
+            <span class="fly-badge ${cBadge}">${esc(cReq.progressLabel || cStatus)}</span>
+            <span style="font-family:var(--font-mono);color:var(--text-muted);margin-left:6px;">${esc(cReq.request_ref)}</span>
+            ${cReq.admin_decision_reason && cStatus === 'REJECTED' ? `<div style="margin-top:4px;color:#b91c1c;"><strong>Rejection Reason:</strong> ${esc(cReq.admin_decision_reason)}</div>` : ''}
+            ${cReq.refund_ref ? `<div style="margin-top:4px;"><a href="/refunds/track/${encodeURIComponent(cReq.refund_ref)}" style="color:var(--accent-primary);text-decoration:underline;">Track Refund (${esc(cReq.refund_ref)}: ${esc(cReq.refund_status || cReq.live_refund_status || 'PENDING')})</a></div>` : ''}
+            ${histText ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--text-muted);">Timeline: ${histText}</div>` : ''}
+          </div>`;
       }
 
       return `
@@ -114,6 +151,7 @@
               Cabin: ${esc(b.cabin_class || 'Economy')} &bull; Seats: <strong>${esc(b.seatNumbers || '--')}</strong>
               ${b.refund_amount ? ` &bull; Refund: ${window.FlyApi.formatBDT(b.refund_amount)} (${esc(b.refund_status || '')})` : ''}
             </div>
+            ${cancelStatusBanner}
           </div>
           <div style="text-align:right;">
             <div style="font-size:1.15rem;font-weight:800;margin-bottom:10px;color:var(--accent-primary);">${window.FlyApi.formatBDT(b.total_amount)}</div>

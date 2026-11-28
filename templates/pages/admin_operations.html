@@ -27,6 +27,7 @@
     <a href="/admin" data-admin-tab="dashboard" class="fly-btn fly-btn-primary">Overview</a>
     <a href="/admin/flights" data-admin-tab="flights" class="fly-btn fly-btn-outline">Flights</a>
     <a href="/admin/bookings" data-admin-tab="bookings" class="fly-btn fly-btn-outline">Bookings</a>
+    <a href="/admin/cancellations" data-admin-tab="cancellations" class="fly-btn fly-btn-outline">Cancellation Requests</a>
     <a href="/admin/refunds" data-admin-tab="refunds" class="fly-btn fly-btn-outline">Refund Management</a>
     <a href="/admin/inventory" data-admin-tab="inventory" class="fly-btn fly-btn-outline">Seat Inventory</a>
     <a href="/admin/audit-logs" data-admin-tab="audit-logs" class="fly-btn fly-btn-outline">Audit &amp; QR Logs</a>
@@ -145,6 +146,61 @@
         </thead>
         <tbody id="admRefundsBody"></tbody>
       </table>
+    </div>
+  </section>
+
+  <!-- TAB: CANCELLATION REQUESTS APPROVAL -->
+  <section class="admin-panel is-hidden" data-panel="cancellations">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px;">
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">PENDING APPROVAL</div><div id="canKpiPending" style="font-size:1.35rem;font-weight:800;color:#d97706;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">APPROVED / CANCELLED</div><div id="canKpiCancelled" style="font-size:1.35rem;font-weight:800;color:#059669;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">REJECTED</div><div id="canKpiRejected" style="font-size:1.35rem;font-weight:800;color:#dc2626;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">TOTAL REQUESTS</div><div id="canKpiTotal" style="font-size:1.35rem;font-weight:800;">0</div></div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; margin-bottom: 18px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">OTP-Verified Cancellation Approval Queue</h2>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <select id="admCancelStatusFilter" class="fly-input" style="width: auto;">
+            <option value="">All Statuses</option>
+            <option value="PENDING_ADMIN_APPROVAL" selected>Pending Approval</option>
+            <option value="APPROVED">Approved</option>
+            <option value="CANCELLATION_PROCESSING">Cancellation Processing</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="OTP_PENDING">OTP Pending</option>
+          </select>
+          <input type="text" id="admCancelSearch" class="fly-input" placeholder="Search Booking Ref, Ticket ID, Email or Name..." style="width: 260px;">
+          <button type="button" id="btnAdmCancelFilter" class="fly-btn fly-btn-primary">Filter</button>
+        </div>
+      </div>
+
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+          <thead>
+            <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+              <th style="padding: 8px;">Request ID / Submitted</th>
+              <th style="padding: 8px;">Booking / Ticket</th>
+              <th style="padding: 8px;">Customer</th>
+              <th style="padding: 8px;">Flight &amp; Departure</th>
+              <th style="padding: 8px;">Price / Refund Calc</th>
+              <th style="padding: 8px;">Reason / OTP</th>
+              <th style="padding: 8px;">Status</th>
+              <th style="padding: 8px;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="admCancelListBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="fly-card is-hidden" id="admCancelDetailCard" style="padding: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 style="margin: 0;" id="admCancelDetailTitle">Cancellation Request Inspector</h3>
+        <button type="button" class="fly-btn fly-btn-outline" id="btnCloseCancelDetail">Close</button>
+      </div>
+      <div id="admCancelDetailBody" style="display: flex; flex-direction: column; gap: 12px; font-size: 0.88rem;"></div>
     </div>
   </section>
 

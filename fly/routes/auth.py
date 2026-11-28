@@ -68,12 +68,11 @@ def _issue_session_response(acc_row, display_name: str, status_code: int = 200):
 
 @auth_bp.route("/api/auth/login", methods=["POST"])
 def api_login():
-    if not check_rate_limit("login", limit=25, window_seconds=300):
-        return jsonify({"error": "Too many login attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
-
     data = request.get_json() or {}
     username = (data.get("username") or "").strip()
     password = (data.get("password") or "").strip()
+    if not check_rate_limit("login", limit=25, window_seconds=300, key_suffix=username.lower() or "anon") or not check_rate_limit("login_ip", limit=150, window_seconds=300):
+        return jsonify({"error": "Too many login attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     if not username or not password:
         return jsonify({"error": "Username or email and password are required."}), 400
 

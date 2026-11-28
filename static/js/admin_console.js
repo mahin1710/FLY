@@ -80,6 +80,7 @@
       if (tab === 'dashboard') await loadDashboard();
       else if (tab === 'flights') await loadFlights();
       else if (tab === 'bookings') await loadBookingsAndRefunds();
+      else if (tab === 'cancellations') await loadCancellationRequests();
       else if (tab === 'refunds') await loadRefundManagement();
       else if (tab === 'inventory') await loadInventoryTab();
       else if (tab === 'audit-logs') await loadAuditLogs();
@@ -417,6 +418,128 @@
   if (rfBtn) rfBtn.addEventListener('click', loadRefundManagement);
   const closeRfBtn = document.getElementById('btnCloseRfDetail');
   if (closeRfBtn) closeRfBtn.addEventListener('click', () => document.getElementById('admRefundDetailCard').classList.add('is-hidden'));
+
+  async function loadCancellationRequests() {
+    const stFilter = (document.getElementById('admCancelStatusFilter') || {}).value || '';
+    const q = (document.getElementById('admCancelSearch') || {}).value || '';
+    const params = new URLSearchParams();
+    if (stFilter) params.set('status', stFilter);
+    if (q.trim()) params.set('q', q.trim());
+    const data = await window.FlyApi.get('/api/admin/cancellations?' + params.toString());
+    const rows = (data && data.requests) || [];
+
+    const allCountsRes = stFilter ? await window.FlyApi.get('/api/admin/cancellations') : data;
+    const allRows = (allCountsRes && allCountsRes.requests) || rows;
+    document.getElementById('canKpiPending').textContent = String(allRows.filter(r => r.status === 'PENDING_ADMIN_APPROVAL').length);
+    document.getElementById('canKpiCancelled').textContent = String(allRows.filter(r => ['CANCELLED', 'APPROVED', 'CANCELLATION_PROCESSING'].includes(r.status)).length);
+    document.getElementById('canKpiRejected').textContent = String(allRows.filter(r => r.status === 'REJECTED').length);
+    document.getElementById('canKpiTotal').textContent = String(allRows.length);
+
+    const tbody = document.getElementById('admCancelListBody');
+    tbody.innerHTML = rows.map(r => {
+      const st = String(r.status || '');
+      const badgeCls = st === 'REJECTED' ? 'fly-badge-danger' : (['CANCELLED', 'APPROVED'].includes(st) ? 'fly-badge-success' : 'fly-badge-warning');
+      const otpBadge = r.otp_verified ? '<span class="fly-badge fly-badge-success">OTP VERIFIED</span>' : '<span class="fly-badge fly-badge-warning">OTP PENDING</span>';
+      return `
+        <tr style="border-bottom:1px solid var(--border-subtle);">
+          <td style="padding:8px;font-family:var(--font-mono);"><strong>${esc(r.request_ref)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">${esc(r.created_at)}</div></td>
+          <td style="padding:8px;"><strong>${esc(r.booking_reference)}</strong> (${esc(r.pnr_code || '--')})<div style="font-size:0.74rem;color:var(--text-muted);">${esc(r.ticket_numbers || '--')}</div></td>
+          <td style="padding:8px;"><strong>${esc(r.customerName || r.username || '--')}</strong><div style="font-size:0.74rem;color:var(--text-muted);">${esc(r.customerEmail || '--')}</div></td>
+          <td style="padding:8px;">${esc(r.airlineName || '')} ${esc(r.flightNumber || r.flight_number || '')} (${esc(r.depIATA || '')} ➔ ${esc(r.arrIATA || '')})<div style="font-size:0.74rem;color:var(--text-muted);">Dep: ${esc(r.dep_datetime || '--')}</div></td>
+          <td style="padding:8px;">Orig: ${window.FlyApi.formatBDT(r.originalAmountBDT || (r.original_amount_minor || 0) / 100)}<div style="font-size:0.74rem;color:#059669;">Est. Refund: <strong>${window.FlyApi.formatBDT(r.refundableAmountBDT !== undefined ? r.refundableAmountBDT : (r.refundable_amount_minor || 0) / 100)}</strong></div></td>
+          <td style="padding:8px;">${esc(r.reason || '--')}<div style="margin-top:4px;">${otpBadge}</div></td>
+          <td style="padding:8px;"><span class="fly-badge ${badgeCls}">${esc(st)}</span></td>
+          <td style="padding:8px;"><button type="button" class="fly-btn fly-btn-outline adm-can-inspect" data-reqref="${esc(r.request_ref)}" style="padding:4px 10px;font-size:0.78rem;">Inspect / Decide</button></td>
+        </tr>`;
+    }).join('') || '<tr><td colspan="8" style="padding:14px;color:var(--text-muted);">No cancellation requests match the current filters.</td></tr>';
+
+    tbody.querySelectorAll('.adm-can-inspect').forEach(btn => {
+      btn.addEventListener('click', () => inspectCancellationRequest(btn.getAttribute('data-reqref')));
+    });
+  }
+
+  async function inspectCancellationRequest(reqRef) {
+    const card = document.getElementById('admCancelDetailCard');
+    const body = document.getElementById('admCancelDetailBody');
+    const r = await window.FlyApi.get('/api/admin/cancellations/' + encodeURIComponent(reqRef));
+    document.getElementById('admCancelDetailTitle').textContent = `Cancellation Inspector — ${r.request_ref} (${r.status})`;
+    card.classList.remove('is-hidden');
+
+    const canDecide = r.status === 'PENDING_ADMIN_APPROVAL';
+    const items = (r.snapshot && r.snapshot.items) || [];
+    const logs = r.approvalLogs || [];
+    const hist = r.history || [];
+
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
+        <div><strong>Booking / PNR:</strong> ${esc(r.booking_reference)} (${esc(r.pnr_code || '--')})</div>
+        <div><strong>Ticket Numbers:</strong> ${esc(r.ticket_numbers || '--')}</div>
+        <div><strong>Customer:</strong> ${esc(r.customerName || r.username || '--')} (${esc(r.customerEmail || '--')})</div>
+        <div><strong>Flight:</strong> ${esc(r.flight_number || '--')} (${esc(r.depIATA || '')} ➔ ${esc(r.arrIATA || '')})</div>
+        <div><strong>Departure:</strong> ${esc(r.dep_datetime || '--')}</div>
+        <div><strong>OTP Verified:</strong> ${r.otp_verified ? ('Yes (' + esc(r.otp_verified_at || '') + ')') : 'Pending'}</div>
+        <div><strong>Original Price:</strong> ${window.FlyApi.formatBDT(r.originalAmountBDT || (r.original_amount_minor || 0) / 100)}</div>
+        <div><strong>Refundable Snapshot:</strong> <strong>${window.FlyApi.formatBDT(r.refundableAmountBDT !== undefined ? r.refundableAmountBDT : (r.refundable_amount_minor || 0) / 100)}</strong></div>
+      </div>
+      <div><strong>Quote Breakdown Snapshot:</strong> ${items.map(q => `${esc(q.label)}: BDT ${(Number(q.amount_minor || 0) / 100).toFixed(2)}`).join(' &bull; ') || 'N/A'}</div>
+      <div><strong>Reason:</strong> ${esc(r.reason || 'Passenger requested cancellation')}</div>
+      ${r.admin_decision_reason ? `<div><strong>Admin Decision Note:</strong> ${esc(r.admin_decision_reason)} (${esc(r.decided_at || '')})</div>` : ''}
+      ${hist.length ? `<div style="font-size:0.8rem;color:var(--text-muted);"><strong>Timeline:</strong> ${hist.map(h => `${esc(h.to_status)} (${esc(h.created_at)})`).join(' → ')}</div>` : ''}
+      ${logs.length ? `<div style="font-size:0.8rem;color:var(--text-muted);"><strong>Audit Logs:</strong> ${logs.map(l => `${esc(l.decision)} by ${esc(l.admin_role)} (${esc(l.created_at)}): ${esc(l.decision_reason)}`).join(' | ')}</div>` : ''}
+      ${canDecide ? `
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px;background:var(--bg-secondary);border-radius:10px;">
+        <input type="text" id="admCancelDecisionNote" class="fly-input" placeholder="Admin decision note / rejection reason..." style="flex:1;min-width:240px;">
+        <button type="button" class="fly-btn fly-btn-primary" id="btnAdmCancelApprove">Approve Cancellation</button>
+        <button type="button" class="fly-btn fly-btn-danger" id="btnAdmCancelReject">Reject Cancellation</button>
+      </div>` : `<div style="font-size:0.84rem;color:var(--text-muted);">Decision finalized (${esc(r.status)}). ${r.refund_ref ? `<a href="/refunds/track/${encodeURIComponent(r.refund_ref)}" style="color:var(--accent-primary);text-decoration:underline;">Inspect Refund (${esc(r.refund_ref)})</a>` : ''}</div>`}
+    `;
+
+    const appBtn = document.getElementById('btnAdmCancelApprove');
+    if (appBtn) {
+      appBtn.onclick = async () => {
+        const note = (document.getElementById('admCancelDecisionNote').value || '').trim() || 'Approved by administration team';
+        if (!window.confirm(`Approve cancellation ${r.request_ref} and cancel booking ${r.booking_reference}?`)) return;
+        appBtn.disabled = true;
+        try {
+          const res = await window.FlyApi.post(`/api/admin/cancellations/${encodeURIComponent(reqRef)}/approve`, { reason: note });
+          showAlert(res.message || 'Cancellation approved and refund workflow started.', false);
+          loadCancellationRequests();
+          inspectCancellationRequest(reqRef);
+        } catch (e) {
+          showAlert(e.message, true);
+          appBtn.disabled = false;
+        }
+      };
+    }
+
+    const rejBtn = document.getElementById('btnAdmCancelReject');
+    if (rejBtn) {
+      rejBtn.onclick = async () => {
+        const note = (document.getElementById('admCancelDecisionNote').value || '').trim();
+        if (note.length < 3) {
+          showAlert('Please enter a clear rejection reason before rejecting.', true);
+          return;
+        }
+        rejBtn.disabled = true;
+        try {
+          const res = await window.FlyApi.post(`/api/admin/cancellations/${encodeURIComponent(reqRef)}/reject`, { reason: note });
+          showAlert(res.message || 'Cancellation rejected; ticket remains active.', false);
+          loadCancellationRequests();
+          inspectCancellationRequest(reqRef);
+        } catch (e) {
+          showAlert(e.message, true);
+          rejBtn.disabled = false;
+        }
+      };
+    }
+  }
+
+  const canBtn = document.getElementById('btnAdmCancelFilter');
+  if (canBtn) canBtn.addEventListener('click', loadCancellationRequests);
+  const canSearch = document.getElementById('admCancelSearch');
+  if (canSearch) canSearch.addEventListener('keydown', e => { if (e.key === 'Enter') loadCancellationRequests(); });
+  const closeCanBtn = document.getElementById('btnCloseCancelDetail');
+  if (closeCanBtn) closeCanBtn.addEventListener('click', () => document.getElementById('admCancelDetailCard').classList.add('is-hidden'));
 
   async function loadSettings() {
     const [res, fpRes] = await Promise.all([

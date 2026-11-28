@@ -13,10 +13,10 @@ _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS = {}
 
 
-def check_rate_limit(scope: str, limit: int = 20, window_seconds: int = 300) -> bool:
-    """Simple sliding-window IP rate limiter for sensitive auth and lookup endpoints."""
+def check_rate_limit(scope: str, limit: int = 20, window_seconds: int = 300, key_suffix: str = None) -> bool:
+    """Simple sliding-window IP/entity rate limiter for sensitive auth and lookup endpoints."""
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
-    key = f"{scope}:{ip}"
+    key = f"{scope}:{ip}:{key_suffix}" if key_suffix else f"{scope}:{ip}"
     now = time.time()
     cutoff = now - window_seconds
     with _RATE_LOCK:

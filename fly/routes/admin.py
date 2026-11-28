@@ -1157,7 +1157,7 @@ def api_admin_get_cancellation(req_ref):
     if err:
         return err
     status_code, payload = cancellation_approval_service.admin_get_request_detail(req_ref.strip(), user)
-    if status_code == 200 and airline_scope and payload.get("request", {}).get("id_airline") != airline_scope:
+    if status_code == 200 and airline_scope and payload.get("id_airline") != airline_scope:
         return jsonify({"error": "Forbidden: Cancellation request belongs to another airline."}), 403
     return jsonify(payload), status_code
 
@@ -1171,7 +1171,7 @@ def api_admin_approve_cancellation(req_ref):
         return err
     # Verify tenant scope before approval
     sc_detail, detail_payload = cancellation_approval_service.admin_get_request_detail(req_ref.strip(), user)
-    if sc_detail == 200 and airline_scope and detail_payload.get("request", {}).get("id_airline") != airline_scope:
+    if sc_detail == 200 and airline_scope and detail_payload.get("id_airline") != airline_scope:
         return jsonify({"error": "Forbidden: Cannot approve cancellation for another airline."}), 403
     data = request.get_json(silent=True) or {}
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
@@ -1194,8 +1194,8 @@ def api_admin_reject_cancellation(req_ref):
     if err:
         return err
     sc_detail, detail_payload = cancellation_approval_service.admin_get_request_detail(req_ref.strip(), user)
-    if sc_detail == 200 and airline_scope and detail_payload.get("request", {}).get("id_airline") != airline_scope:
-        return jsonify({"error": "Forbidden: Cannot reject cancellation for another airline."}), 403
+    if sc_detail == 200 and airline_scope and detail_payload.get("id_airline") != airline_scope:
+        return jsonify({"error": "Forbidden: Cannot reject another airline."}), 403
     data = request.get_json(silent=True) or {}
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
     status_code, payload = cancellation_approval_service.admin_reject_request(

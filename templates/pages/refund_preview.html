@@ -88,18 +88,41 @@
           <div style="font-size: 1.45rem; font-weight: 800; color: var(--accent-primary);" id="rpFinalAmount">BDT 0</div>
         </div>
 
-        <div style="margin-top: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.12); font-size: 0.85rem; color: #92400e;" id="rpWarningBox">
-          Submitting cancellation to the airline/supplier may become irreversible once confirmed.
+        <div style="margin-top: 16px; padding: 14px 16px; border-radius: 10px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.14); font-size: 0.88rem; color: #92400e; font-weight: 600;" id="rpWarningBox">
+          Your ticket will not be cancelled immediately. Your cancellation request must first be verified through your registered email and approved by our administration team.
         </div>
 
         <label style="display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 0.88rem; cursor: pointer;">
           <input type="checkbox" id="rpConfirmCheck">
-          <span>I have reviewed the airline penalty, non-refundable taxes, FLY fee policy, and refund destination, and I explicitly confirm submitting this cancellation.</span>
+          <span>I understand that my ticket remains active until admin approval, I have reviewed the airline cancellation fee, service charges, refundable amount, and applicable rules, and I want to proceed with email OTP verification.</span>
         </label>
 
-        <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px;">
-          <button type="button" id="btnConfirmCancelSubmit" class="fly-btn fly-btn-danger" style="flex: 1;">Confirm Cancellation &amp; Submit Refund</button>
+        <div id="rpInitiateActions" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px;">
+          <button type="button" id="btnRequestCancelOtp" class="fly-btn fly-btn-danger" style="flex: 1;">Agree &amp; Send Email Verification OTP</button>
           <button type="button" id="btnRejectQuote" class="fly-btn fly-btn-outline">Decline Quote &amp; Keep Booking</button>
+        </div>
+
+        <div id="rpOtpBox" class="fly-card is-hidden" style="margin-top: 18px; padding: 18px; border: 1px solid var(--accent-primary); background: var(--surface-alt);">
+          <h3 style="margin: 0 0 6px; font-size: 1rem;">Step 2: Email OTP Verification</h3>
+          <p id="rpOtpEmailHint" style="margin: 0 0 12px; font-size: 0.85rem; color: var(--text-secondary);">
+            Enter the 6-digit verification code sent to your registered email address.
+          </p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <input type="text" id="cancelOtpInput" class="fly-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" style="max-width: 210px; font-family: var(--font-mono); letter-spacing: 0.25em; font-weight: 700; text-align: center;">
+            <button type="button" id="btnVerifyCancelOtp" class="fly-btn fly-btn-primary">Verify OTP &amp; Submit Request</button>
+            <button type="button" id="btnResendCancelOtp" class="fly-btn fly-btn-outline" disabled>Resend OTP (60s)</button>
+          </div>
+          <div id="rpOtpExpiryTimer" style="margin-top: 8px; font-size: 0.78rem; color: var(--text-muted);">
+            OTP expires in 5 minutes. Maximum 5 attempts permitted.
+          </div>
+        </div>
+
+        <div id="rpSubmittedCard" class="fly-card is-hidden" style="margin-top: 18px; padding: 18px; border: 1px solid #10b981; background: rgba(16, 185, 129, 0.08);">
+          <h3 style="margin: 0 0 6px; color: #047857; font-size: 1.05rem;">Cancellation Request Submitted — Pending Admin Approval</h3>
+          <p id="rpSubmittedSummary" style="margin: 0 0 12px; font-size: 0.88rem; color: var(--text-secondary);"></p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a href="/my-bookings" class="fly-btn fly-btn-primary">Return to My Bookings</a>
+          </div>
         </div>
       </div>
     </div>

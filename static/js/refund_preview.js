@@ -15,12 +15,58 @@
   const esc = s => window.FlyApi.escapeHtml(s);
 
   let currentQuote = null;
-  let idempotencyKey = 'CAN-' + ref + '-' + Date.now();
+  let activeReqRef = new URLSearchParams(window.location.search).get('req') || '';
+  let resendTimerHandle = null;
+  let resendRemaining = 0;
 
   function showAlert(msg, isError) {
     alertEl.textContent = msg;
     alertEl.className = 'fly-alert ' + (isError ? 'fly-alert-danger' : 'fly-alert-success');
     alertEl.classList.remove('is-hidden');
+  }
+
+  function startResendCooldown(seconds) {
+    const resendBtn = document.getElementById('btnResendCancelOtp');
+    if (!resendBtn) return;
+    if (resendTimerHandle) clearInterval(resendTimerHandle);
+    resendRemaining = Math.max(0, Number(seconds) || 0);
+    if (resendRemaining <= 0) {
+      resendBtn.disabled = false;
+      resendBtn.textContent = 'Resend OTP';
+      return;
+    }
+    resendBtn.disabled = true;
+    resendBtn.textContent = `Resend OTP (${resendRemaining}s)`;
+    resendTimerHandle = setInterval(() => {
+      resendRemaining -= 1;
+      if (resendRemaining <= 0) {
+        clearInterval(resendTimerHandle);
+        resendTimerHandle = null;
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Resend OTP';
+      } else {
+        resendBtn.textContent = `Resend OTP (${resendRemaining}s)`;
+      }
+    }, 1000);
+  }
+
+  function revealOtpStep(reqRef, maskedEmail, cooldownSeconds, expiresAt) {
+    activeReqRef = reqRef;
+    const otpBox = document.getElementById('rpOtpBox');
+    const hint = document.getElementById('rpOtpEmailHint');
+    const exp = document.getElementById('rpOtpExpiryTimer');
+    const initActions = document.getElementById('rpInitiateActions');
+    if (otpBox) otpBox.classList.remove('is-hidden');
+    if (initActions) initActions.classList.add('is-hidden');
+    if (hint) {
+      hint.innerHTML = `A 6-digit verification OTP has been sent to <strong>${esc(maskedEmail || 'your registered email')}</strong>. Request Ref: <span style="font-family:var(--font-mono);">${esc(reqRef)}</span>`;
+    }
+    if (exp && expiresAt) {
+      exp.textContent = `OTP expires at ${expiresAt} UTC (5 minutes). Max 5 wrong attempts.`;
+    }
+    startResendCooldown(cooldownSeconds || 60);
+    const inp = document.getElementById('cancelOtpInput');
+    if (inp) inp.focus();
   }
 
   function renderPartialSelectors(q) {
@@ -114,8 +160,12 @@
 
       document.getElementById('rpQuoteBadge').textContent = q.quoteRef;
       document.getElementById('rpQuoteExpiryNote').textContent = 'Quote expires (UTC): ' + q.expiresAt;
-      document.getElementById('rpWarningBox').textContent = q.irreversibleWarning;
+      document.getElementById('rpWarningBox').textContent = 'Your ticket will not be cancelled immediately. Your cancellation request must first be verified through your registered email and approved by our administration team.';
       document.getElementById('rpFinalAmount').textContent = `${q.currency} ${Number(q.finalRefundBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      if (activeReqRef) {
+        revealOtpStep(activeReqRef, '', 0, '');
+      }
 
       document.getElementById('rpItemsList').innerHTML = (q.items || []).map(it => {
         const sign = it.category === 'DEDUCTION' ? '-' : '';
@@ -144,42 +194,93 @@
     if (cancelTypeEl.value !== 'PARTIAL') loadQuote();
   });
 
-  document.getElementById('btnConfirmCancelSubmit').addEventListener('click', async () => {
+  document.getElementById('btnRequestCancelOtp').addEventListener('click', async () => {
     if (!currentQuote) return;
     if (!document.getElementById('rpConfirmCheck').checked) {
-      showAlert('Please check the explicit confirmation box after reviewing the refund breakdown.', true);
+      showAlert('Please read the warning and check the explicit agreement box before requesting an OTP.', true);
       return;
     }
-    const btn = document.getElementById('btnConfirmCancelSubmit');
+    const btn = document.getElementById('btnRequestCancelOtp');
     btn.disabled = true;
-    btn.textContent = 'Submitting to Airline...';
+    btn.textContent = 'Sending Email OTP...';
+    alertEl.classList.add('is-hidden');
     try {
-      const res = await window.FlyApi.post('/api/cancellations/confirm', {
+      const res = await window.FlyApi.post('/api/cancellations/requests/initiate', {
         bookingReference: ref,
         quoteId: currentQuote.quoteId,
         quoteRef: currentQuote.quoteRef,
-        customerConfirmed: true,
+        customerAgreed: true,
         cancellationType: currentQuote.cancellationType,
         reason: document.getElementById('rpReasonInput').value.trim(),
-        idempotencyKey,
         selectedTicketIds: currentQuote.selectedTicketIds || [],
         selectedSegmentIds: currentQuote.selectedSegmentIds || []
       });
-      if (res.refundRef) {
-        window.location.href = '/refunds/track/' + encodeURIComponent(res.refundRef);
-      } else {
-        showAlert(res.message || 'Booking cancelled.', false);
-      }
+      showAlert(res.message || 'Verification OTP sent to your registered email address.', false);
+      revealOtpStep(res.requestRef, res.maskedEmail, res.resendCooldownSeconds || res.cooldownSeconds || 60, res.expiresAt);
     } catch (err) {
       if (err.code === 'QUOTE_EXPIRED') {
         showAlert(err.message + ' Refreshing quote now...', true);
-        idempotencyKey = 'CAN-' + ref + '-' + Date.now();
         await loadQuote();
       } else {
-        showAlert(err.message || 'Cancellation confirmation failed.', true);
+        showAlert(err.message || 'Could not initiate cancellation OTP.', true);
       }
       btn.disabled = false;
-      btn.textContent = 'Confirm Cancellation & Submit Refund';
+      btn.textContent = 'Agree & Send Email Verification OTP';
+    }
+  });
+
+  document.getElementById('btnResendCancelOtp').addEventListener('click', async () => {
+    if (!activeReqRef) return;
+    const resendBtn = document.getElementById('btnResendCancelOtp');
+    resendBtn.disabled = true;
+    try {
+      const res = await window.FlyApi.post('/api/cancellations/requests/' + encodeURIComponent(activeReqRef) + '/resend-otp', {});
+      showAlert(res.message || 'New cancellation OTP sent to your email.', false);
+      startResendCooldown(res.resendCooldownSeconds || res.cooldownSeconds || 60);
+    } catch (err) {
+      showAlert(err.message || 'Could not resend OTP.', true);
+      if (err.retryAfterSeconds) {
+        startResendCooldown(err.retryAfterSeconds);
+      } else {
+        resendBtn.disabled = false;
+      }
+    }
+  });
+
+  document.getElementById('btnVerifyCancelOtp').addEventListener('click', async () => {
+    if (!activeReqRef) return;
+    const otpInput = document.getElementById('cancelOtpInput');
+    const otpCode = (otpInput ? otpInput.value : '').trim();
+    if (!/^\d{6}$/.test(otpCode)) {
+      showAlert('Please enter the valid 6-digit numeric OTP from your email.', true);
+      return;
+    }
+    const vBtn = document.getElementById('btnVerifyCancelOtp');
+    vBtn.disabled = true;
+    vBtn.textContent = 'Verifying OTP...';
+    alertEl.classList.add('is-hidden');
+    try {
+      const res = await window.FlyApi.post('/api/cancellations/requests/' + encodeURIComponent(activeReqRef) + '/verify-otp', {
+        otpCode
+      });
+      document.getElementById('rpOtpBox').classList.add('is-hidden');
+      const subCard = document.getElementById('rpSubmittedCard');
+      const subSummary = document.getElementById('rpSubmittedSummary');
+      if (subCard && subSummary) {
+        subSummary.innerHTML = `
+          Request ID: <strong style="font-family:var(--font-mono);">${esc(res.requestRef)}</strong> &bull;
+          Booking: <strong>${esc(res.bookingReference)}</strong> &bull;
+          Status: <span class="fly-badge fly-badge-warning">Pending Admin Approval</span><br>
+          Estimated Refund: <strong>${window.FlyApi.formatBDT(res.estimatedRefundBDT !== undefined ? res.estimatedRefundBDT : res.estimatedRefund)}</strong>.<br>
+          ${esc(res.message || 'Your ticket remains active until our administration team reviews and approves your request.')}
+        `;
+        subCard.classList.remove('is-hidden');
+      }
+      showAlert('OTP verified! Cancellation request forwarded for Admin Approval.', false);
+    } catch (err) {
+      showAlert(err.message || 'Invalid OTP code.', true);
+      vBtn.disabled = false;
+      vBtn.textContent = 'Verify OTP & Submit Request';
     }
   });
 

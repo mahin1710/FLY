@@ -410,9 +410,9 @@ def api_update_booking_details(booking_ref):
 @bookings_bp.route("/api/bookings/<string:booking_ref>/payment-otp", methods=["POST"])
 @require_auth
 def api_send_payment_otp(booking_ref):
-    if not check_rate_limit("payment_otp", limit=15, window_seconds=300):
-        return jsonify({"error": "Too many OTP requests. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     user = get_current_user()
+    if not check_rate_limit("payment_otp", limit=10, window_seconds=300, key_suffix=f"{user['id']}:{booking_ref}") or not check_rate_limit("payment_otp_ip", limit=150, window_seconds=300):
+        return jsonify({"error": "Too many OTP requests. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or data.get("contactEmail") or "").strip() or None
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
@@ -571,13 +571,13 @@ def api_reject_refund_quote(quote_ref):
 @bookings_bp.route("/api/cancellations/requests/initiate", methods=["POST"])
 @require_auth
 def api_initiate_cancellation_request():
-    if not check_rate_limit("cancel_otp_initiate", limit=12, window_seconds=300):
-        return jsonify({"error": "Too many cancellation OTP requests. Please wait before trying again.", "code": "RATE_LIMITED"}), 429
     user = get_current_user()
     data = request.get_json(silent=True) or {}
     booking_ref = (data.get("bookingReference") or data.get("pnr") or "").strip()
     if not booking_ref:
         return jsonify({"error": "bookingReference is required."}), 400
+    if not check_rate_limit("cancel_otp_initiate", limit=10, window_seconds=300, key_suffix=f"{user['id']}:{booking_ref}") or not check_rate_limit("cancel_otp_initiate_ip", limit=150, window_seconds=300):
+        return jsonify({"error": "Too many cancellation OTP requests. Please wait before trying again.", "code": "RATE_LIMITED"}), 429
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
     status_code, payload = cancellation_approval_service.initiate_cancellation_request(
         booking_ref_or_pnr=booking_ref,
@@ -597,9 +597,9 @@ def api_initiate_cancellation_request():
 @bookings_bp.route("/api/cancellations/requests/<string:req_ref>/resend-otp", methods=["POST"])
 @require_auth
 def api_resend_cancellation_otp(req_ref):
-    if not check_rate_limit("cancel_otp_resend", limit=12, window_seconds=300):
-        return jsonify({"error": "Too many resend attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     user = get_current_user()
+    if not check_rate_limit("cancel_otp_resend", limit=10, window_seconds=300, key_suffix=f"{user['id']}:{req_ref}") or not check_rate_limit("cancel_otp_resend_ip", limit=150, window_seconds=300):
+        return jsonify({"error": "Too many resend attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
     status_code, payload = cancellation_approval_service.resend_cancellation_otp(
         req_ref=req_ref.strip(),
@@ -612,9 +612,9 @@ def api_resend_cancellation_otp(req_ref):
 @bookings_bp.route("/api/cancellations/requests/<string:req_ref>/verify-otp", methods=["POST"])
 @require_auth
 def api_verify_cancellation_otp(req_ref):
-    if not check_rate_limit("cancel_otp_verify", limit=18, window_seconds=300):
-        return jsonify({"error": "Too many verification attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     user = get_current_user()
+    if not check_rate_limit("cancel_otp_verify", limit=15, window_seconds=300, key_suffix=f"{user['id']}:{req_ref}") or not check_rate_limit("cancel_otp_verify_ip", limit=150, window_seconds=300):
+        return jsonify({"error": "Too many verification attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
     data = request.get_json(silent=True) or {}
     otp_code = (data.get("otpCode") or data.get("otp") or "").strip()
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
