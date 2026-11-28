@@ -94,6 +94,7 @@ def api_validate_booking():
         insurance=insurance,
         seat_upgrade_fee=seat_upgrade_fee,
         promo_code=promo_code,
+        seat_ids=seat_ids,
     )
 
     if expected_total is not None and float(expected_total) > 0:
@@ -360,6 +361,7 @@ def api_update_booking_details(booking_ref):
             insurance=insurance,
             seat_upgrade_fee=seat_upgrade_fee,
             promo_code=promo_code,
+            seat_ids=[r["id"] for r in seat_rows],
         )
         total_fare = float(fare_breakdown["totalPayable"])
         discount_amt = float(fare_breakdown.get("discount") or 0.0)

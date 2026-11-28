@@ -19,6 +19,7 @@
     infants: Math.max(0, Math.min(4, parseInt(params.get('infants') || '0', 10) || 0)),
     cabin: params.get('cabin') || 'Economy',
     tripType: params.get('tripType') || params.get('trip_type') || 'oneway',
+    autoAdultsAdded: 0,
     lastKnownFare: null,
     pollTimer: null,
     sse: null
@@ -94,6 +95,7 @@
     state.adults = a;
     state.children = c;
     state.infants = i;
+    state.autoAdultsAdded = 0;
 
     const reqSeats = requiredSeatCount();
     if (state.selectedSeatIds.length > reqSeats) {
@@ -177,7 +179,7 @@
         else if (s.status === 'BOOKED') cls += ' is-booked';
         else if (s.status === 'LOCKED') cls += s.isHeldByMe ? ' is-locked-mine' : ' is-locked';
 
-        const title = `${s.code} • ${s.category} • ${s.type}${isExtra ? ' (+BDT 800)' : ''} • ${s.status}`;
+        const title = `${s.code} • ${String(s.type || 'economy').toUpperCase()} • ${s.category} • ${s.status}`;
         return `<button type="button" class="${cls}" data-seat-id="${s.id}" data-extra="${isExtra ? '1' : '0'}" title="${esc(title)}" aria-label="${esc(title)}" ${disabled ? 'disabled' : ''}>
           <span>${esc(s.code)}</span>
           ${isExtra ? '<span style="font-size:0.6rem;opacity:0.85;">XL</span>' : ''}
@@ -200,20 +202,25 @@
 
   function toggleSeat(seatId) {
     hideAlert();
-    const reqSeats = requiredSeatCount();
     const idx = state.selectedSeatIds.indexOf(seatId);
     if (idx >= 0) {
       state.selectedSeatIds.splice(idx, 1);
+      if (state.autoAdultsAdded > 0 && state.adults > 1 && requiredSeatCount() > state.selectedSeatIds.length && state.adults > state.infants) {
+        state.adults -= 1;
+        state.autoAdultsAdded -= 1;
+        updateTravellersUI();
+      }
     } else {
-      if (state.selectedSeatIds.length >= reqSeats) {
-        if (reqSeats === 1) {
-          state.selectedSeatIds = [seatId];
-        } else {
-          showAlert(`You selected ${reqSeats} seated passenger(s). Deselect a seat or add a traveller.`, 'info');
-          return;
-        }
-      } else {
-        state.selectedSeatIds.push(seatId);
+      const nextSeatCount = state.selectedSeatIds.length + 1;
+      if (nextSeatCount + state.infants > 9) {
+        showAlert('Maximum 9 passengers permitted per reservation.', 'info');
+        return;
+      }
+      state.selectedSeatIds.push(seatId);
+      if (state.selectedSeatIds.length > requiredSeatCount()) {
+        state.adults += 1;
+        state.autoAdultsAdded += 1;
+        updateTravellersUI();
       }
     }
     renderSeatGrid();
@@ -229,7 +236,7 @@
     const listEl = document.getElementById('selectedSeatsList');
     if (listEl) {
       listEl.innerHTML = chosen.length
-        ? chosen.map(s => `<span class="fly-badge">${esc(s.code)} • ${esc(s.category)}</span>`).join('')
+        ? chosen.map(s => `<span class="fly-badge">${esc(s.code)} &bull; ${esc(String(s.type || 'economy').toUpperCase())} &bull; ${esc(s.category)}</span>`).join('')
         : '<span style="color: var(--text-muted); font-size: 0.88rem;">No seats selected yet</span>';
     }
 
@@ -239,25 +246,51 @@
       ? `Lock ${chosen.length} Seat${chosen.length > 1 ? 's' : ''} & Continue`
       : `Select ${reqSeats - chosen.length} More Seat${reqSeats - chosen.length > 1 ? 's' : ''}`;
 
+    const awaitingEl = document.getElementById('fareAwaitingSeatNotice');
+    const breakdownEl = document.getElementById('fareBreakdownRows');
+
+    // Never show ticket fare before the user selects seat(s)
+    if (!chosen.length) {
+      state.lastKnownFare = null;
+      if (awaitingEl) awaitingEl.classList.remove('is-hidden');
+      if (breakdownEl) breakdownEl.classList.add('is-hidden');
+      if (revalidateNotice) revalidateNotice.classList.add('is-hidden');
+      return;
+    }
+
+    if (awaitingEl) awaitingEl.classList.add('is-hidden');
+    if (breakdownEl) breakdownEl.classList.remove('is-hidden');
+
     try {
       const fb = await window.FlyApi.post('/api/flights/fare-breakdown', {
         flightId: flightId,
-        cabinClass: state.cabin,
+        seatIds: chosen.map(s => s.id),
         adults: state.adults,
         children: state.children,
         infants: state.infants,
         seatUpgradeFee: upgradeFee
       });
+      if (fb.cabinClass) state.cabin = fb.cabinClass;
+      const tierEl = document.getElementById('fareSeatTierLabel');
+      if (tierEl) tierEl.textContent = fb.cabinClass || state.cabin || 'Economy';
+
+      if (listEl && Array.isArray(fb.selectedSeats) && fb.selectedSeats.length) {
+        listEl.innerHTML = fb.selectedSeats.map(sd => {
+          const totalSeatLine = Number(sd.unitPrice || 0);
+          return `<span class="fly-badge">${esc(sd.code)} &bull; ${esc(String(sd.type || 'economy').toUpperCase())} &bull; ${window.FlyApi.formatBDT(totalSeatLine)}</span>`;
+        }).join('');
+      }
+
       const newTotal = Number(fb.totalPayable || 0);
       if (paxChanged && state.lastKnownFare !== null && newTotal !== state.lastKnownFare && revalidateNotice) {
-        revalidateNotice.textContent = `Fare updated for ${document.getElementById('farePaxSummary').textContent}: ${window.FlyApi.formatBDT(newTotal)}`;
+        revalidateNotice.textContent = `Fare updated for ${document.getElementById('farePaxSummary').textContent} (${fb.cabinClass || 'Selected Seats'}): ${window.FlyApi.formatBDT(newTotal)}`;
         revalidateNotice.classList.remove('is-hidden');
       }
       state.lastKnownFare = newTotal;
 
       document.getElementById('fareBaseVal').textContent = window.FlyApi.formatBDT(fb.baseFare || 0);
       document.getElementById('fareTaxVal').textContent = window.FlyApi.formatBDT((fb.taxes || 0) + (fb.airlineCharges || 0));
-      document.getElementById('fareSeatFeeVal').textContent = window.FlyApi.formatBDT(upgradeFee);
+      document.getElementById('fareSeatFeeVal').textContent = window.FlyApi.formatBDT(fb.seatUpgradeFee != null ? fb.seatUpgradeFee : upgradeFee);
       document.getElementById('fareTotalVal').textContent = window.FlyApi.formatBDT(newTotal);
     } catch (_) {}
   }

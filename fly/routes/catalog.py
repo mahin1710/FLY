@@ -508,6 +508,8 @@ def api_fare_breakdown():
             insurance = bool(data.get("insurance", False))
             seat_upgrade_fee = max(0.0, float(data.get("seatUpgradeFee") or 0.0))
             promo_code = data.get("promoCode")
+            raw_sids = data.get("seatIds") or []
+            seat_ids = [int(s["id"] if isinstance(s, dict) else s) for s in raw_sids if s is not None]
         else:
             f_str = request.args.get("flightIds") or request.args.get("flightId") or "1"
             flight_ids = [int(x.strip()) for x in f_str.split(",") if x.strip().isdigit()]
@@ -521,6 +523,8 @@ def api_fare_breakdown():
             insurance = request.args.get("insurance", "false").lower() == "true"
             seat_upgrade_fee = max(0.0, float(request.args.get("seatUpgradeFee") or 0.0))
             promo_code = request.args.get("promoCode")
+            sid_str = request.args.get("seatIds") or ""
+            seat_ids = [int(x.strip()) for x in sid_str.split(",") if x.strip().isdigit()]
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid numeric parameter for fare calculation."}), 400
 
@@ -539,6 +543,7 @@ def api_fare_breakdown():
         insurance=insurance,
         seat_upgrade_fee=seat_upgrade_fee,
         promo_code=promo_code,
+        seat_ids=seat_ids,
     )
     return jsonify(breakdown)
 

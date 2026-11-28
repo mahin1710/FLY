@@ -102,22 +102,26 @@
 
       <div id="fareRevalidateNotice" class="fly-alert fly-alert-info is-hidden" style="margin-bottom: 12px; font-size: 0.82rem;"></div>
 
-      <div style="display: grid; gap: 8px; font-size: 0.9rem; margin-bottom: 16px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+      <div id="fareAwaitingSeatNotice" style="padding: 12px; border-radius: 10px; background: var(--bg-secondary); font-size: 0.84rem; color: var(--text-muted); margin-bottom: 16px; border-top: 1px solid var(--border-subtle);">
+        Select seat(s) on the aircraft map to view your exact ticket fare based on seat tier and legroom.
+      </div>
+
+      <div id="fareBreakdownRows" class="is-hidden" style="display: grid; gap: 8px; font-size: 0.9rem; margin-bottom: 16px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
         <div style="display: flex; justify-content: space-between;">
-          <span style="color: var(--text-muted);">Base Fare (<span id="farePaxSummary">1 Adult</span>)</span>
-          <strong id="fareBaseVal">BDT 0</strong>
+          <span style="color: var(--text-muted);">Base Fare (<span id="farePaxSummary">1 Adult</span> &bull; <span id="fareSeatTierLabel">Economy</span>)</span>
+          <strong id="fareBaseVal">--</strong>
         </div>
         <div style="display: flex; justify-content: space-between;">
           <span style="color: var(--text-muted);">Taxes &amp; Airport Charges</span>
-          <strong id="fareTaxVal">BDT 0</strong>
+          <strong id="fareTaxVal">--</strong>
         </div>
         <div style="display: flex; justify-content: space-between;">
           <span style="color: var(--text-muted);">Extra Legroom / Seat Fee</span>
-          <strong id="fareSeatFeeVal">BDT 0</strong>
+          <strong id="fareSeatFeeVal">--</strong>
         </div>
         <div style="display: flex; justify-content: space-between; font-size: 1.05rem; border-top: 1px solid var(--border-subtle); padding-top: 8px;">
-          <strong>Revalidated Total</strong>
-          <strong id="fareTotalVal" style="color: var(--accent-primary);">BDT 0</strong>
+          <strong>Ticket Total</strong>
+          <strong id="fareTotalVal" style="color: var(--accent-primary);">--</strong>
         </div>
       </div>
 

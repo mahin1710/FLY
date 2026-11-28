@@ -1341,6 +1341,7 @@ def calculate_fare_breakdown(
     insurance: bool = False,
     seat_upgrade_fee: float = 0.0,
     promo_code: str = None,
+    seat_ids: list = None,
 ):
     conn = get_db()
     cursor = conn.cursor()
@@ -1351,6 +1352,30 @@ def calculate_fare_breakdown(
     luggage_count = max(0, int(luggage_count or 0))
     luggage_weight = max(0.0, float(luggage_weight or 0.0))
     cabin_norm = (cabin_class or "Economy").strip()
+
+    clean_seat_ids = []
+    for sid in (seat_ids or []):
+        try:
+            if sid is not None and str(sid).strip():
+                clean_seat_ids.append(int(sid))
+        except (ValueError, TypeError):
+            continue
+    clean_seat_ids = sorted(set(clean_seat_ids))
+
+    selected_seat_rows = []
+    if clean_seat_ids:
+        ph = ",".join("?" for _ in clean_seat_ids)
+        selected_seat_rows = cursor.execute(
+            f"SELECT id, column, row, type FROM seats WHERE id IN ({ph}) ORDER BY id ASC",
+            clean_seat_ids,
+        ).fetchall()
+        if selected_seat_rows:
+            tiers = sorted({(s["type"] or "economy").strip().lower() for s in selected_seat_rows})
+            if len(tiers) == 1:
+                t0 = tiers[0]
+                cabin_norm = "First" if t0 == "first" else ("Business" if t0 == "business" else "Economy")
+            else:
+                cabin_norm = "Mixed (" + " + ".join(t.capitalize() for t in tiers) + ")"
 
     clean_flight_ids = []
     for fid in flight_ids:
@@ -1368,6 +1393,7 @@ def calculate_fare_breakdown(
     total_airline_charges = 0.0
     total_luggage_fee = 0.0
     primary_airline_id = None
+    seat_unit_totals = [0.0 for _ in selected_seat_rows]
 
     for fid in clean_flight_ids:
         f_row = cursor.execute(
@@ -1394,22 +1420,55 @@ def calculate_fare_breakdown(
         is_domestic = (f_dict.get("depCountry") == "Bangladesh" and f_dict.get("arrCountry") == "Bangladesh")
         policy = get_baggage_policy(f_dict.get("id_airline"), is_domestic, cursor=cursor)
 
-        base_adult_price = float(f_dict.get("economy_price") or 3500.0)
-        if cabin_norm.lower().startswith("business") and f_dict.get("business_price"):
-            base_adult_price = float(f_dict["business_price"])
-        elif cabin_norm.lower().startswith("first") and f_dict.get("first_price"):
-            base_adult_price = float(f_dict["first_price"])
-        elif cabin_norm.lower().startswith("premium"):
-            base_adult_price = round(base_adult_price * 1.35)
+        econ_price = float(f_dict.get("economy_price") or 3500.0)
+        bus_price = float(f_dict.get("business_price") or round(econ_price * 1.7))
+        first_p = float(f_dict.get("first_price") or round(econ_price * 2.4))
 
-        base_child_price = round(base_adult_price * 0.75)
-        base_infant_price = round(base_adult_price * 0.10)
+        def _tier_unit_price(tier_name: str) -> float:
+            tn = (tier_name or "economy").strip().lower()
+            if tn.startswith("first"):
+                return first_p
+            if tn.startswith("bus"):
+                return bus_price
+            if tn.startswith("prem"):
+                return float(round(econ_price * 1.35))
+            return econ_price
 
-        flight_base_fare = (adults * base_adult_price) + (children * base_child_price) + (infants * base_infant_price)
+        if selected_seat_rows:
+            # Price strictly the seats selected so far, adding seat-by-seat in cabin order
+            n_sel = len(selected_seat_rows)
+            seated_adults = min(adults, n_sel)
+            seated_children = min(children, max(0, n_sel - seated_adults))
+            extra_adults = max(0, n_sel - seated_adults - seated_children)
+            adult_slots = seated_adults + extra_adults
+
+            flight_base_fare = 0.0
+            adult_sum = 0.0
+            for idx, s_row in enumerate(selected_seat_rows):
+                u_price = _tier_unit_price(s_row["type"])
+                if idx < adult_slots:
+                    seat_price = u_price
+                    adult_sum += seat_price
+                else:
+                    seat_price = float(round(u_price * 0.75))
+                flight_base_fare += seat_price
+                seat_unit_totals[idx] += seat_price
+
+            infant_unit = _tier_unit_price(selected_seat_rows[0]["type"])
+            flight_base_fare += infants * round(infant_unit * 0.10)
+            base_adult_price = round(adult_sum / max(1, adult_slots), 2)
+            pax_tax_units = n_sel
+        else:
+            base_adult_price = _tier_unit_price(cabin_norm)
+            base_child_price = round(base_adult_price * 0.75)
+            base_infant_price = round(base_adult_price * 0.10)
+            flight_base_fare = (adults * base_adult_price) + (children * base_child_price) + (infants * base_infant_price)
+            pax_tax_units = adults + children
+
         vat_tax = round(flight_base_fare * 0.15)
-        airport_tax = 500.0 * (adults + children)
+        airport_tax = 500.0 * pax_tax_units
         flight_taxes = vat_tax + airport_tax
-        flight_airline_charges = 300.0 * (adults + children)
+        flight_airline_charges = 300.0 * pax_tax_units
 
         extra_kg_fee = float(policy.get("extra_per_kg_fee") or 120.0)
         extra_pc_fee = float(policy.get("extra_piece_fee") or 350.0)
@@ -1435,7 +1494,14 @@ def calculate_fare_breakdown(
 
     insurance_fee = 450.0 * (adults + children) if insurance else 0.0
     meal_total = max(0.0, float(meal_fee or 0.0))
-    seat_fee_total = max(0.0, float(seat_upgrade_fee or 0.0))
+    if float(seat_upgrade_fee or 0.0) > 0:
+        seat_fee_total = float(seat_upgrade_fee)
+    elif selected_seat_rows:
+        seat_fee_total = float(
+            sum(800.0 for s in selected_seat_rows if _seat_category(s["column"], int(s["row"])) in ("Exit Row", "Extra Legroom"))
+        )
+    else:
+        seat_fee_total = 0.0
     extras_total = total_luggage_fee + insurance_fee + meal_total + seat_fee_total
 
     subtotal = total_base_fare + total_taxes + total_airline_charges + extras_total + booking_service_fee
@@ -1452,11 +1518,24 @@ def calculate_fare_breakdown(
 
     conn.close()
 
+    seat_details = [
+        {
+            "id": s["id"],
+            "code": f"{s['column']}{s['row']}",
+            "type": (s["type"] or "economy").lower(),
+            "category": _seat_category(s["column"], int(s["row"])),
+            "unitPrice": round(seat_unit_totals[idx], 2) if idx < len(seat_unit_totals) else 0.0,
+            "seatFee": 800.0 if _seat_category(s["column"], int(s["row"])) in ("Exit Row", "Extra Legroom") else 0.0,
+        }
+        for idx, s in enumerate(selected_seat_rows)
+    ]
+
     total_payable = max(0, round(subtotal - discount))
     return {
         "currency": "BDT",
         "currencySymbol": "৳",
         "cabinClass": cabin_norm,
+        "selectedSeats": seat_details,
         "adults": adults,
         "children": children,
         "infants": infants,
@@ -1634,7 +1713,7 @@ def hold_seats_atomic(
         if return_flight_id:
             all_fids.append(int(return_flight_id))
 
-        # Compute seat upgrade fee from seat classes if applicable
+        # Compute authoritative fare from actual selected seat tiers & extras
         fare_breakdown = calculate_fare_breakdown(
             flight_ids=all_fids,
             cabin_class=cabin_class,
@@ -1647,9 +1726,11 @@ def hold_seats_atomic(
             insurance=insurance,
             seat_upgrade_fee=seat_upgrade_fee,
             promo_code=promo_code,
+            seat_ids=sorted_seats,
         )
         total_fare = float(fare_breakdown["totalPayable"])
         discount_amt = float(fare_breakdown["discount"] or 0.0)
+        resolved_cabin = fare_breakdown.get("cabinClass") or cabin_class
 
         if expected_fare is not None and float(expected_fare) > 0:
             if abs(float(expected_fare) - total_fare) > 2.0:
@@ -1670,7 +1751,8 @@ def hold_seats_atomic(
         expires_str = expires_dt.strftime("%Y-%m-%d %H:%M:%S")
 
         fee_ver = (fare_breakdown.get("feePolicy") or {}).get("version") or "FLY-POL-V1"
-        fare_fam = "BUSINESS" if cabin_class.lower().startswith("bus") else ("FIRST" if cabin_class.lower().startswith("first") else ("FLEX" if cabin_class.lower().startswith("prem") else "STANDARD"))
+        rc_low = resolved_cabin.lower()
+        fare_fam = "FIRST" if "first" in rc_low else ("BUSINESS" if "business" in rc_low else ("FLEX" if "prem" in rc_low else "STANDARD"))
 
         cursor.execute(
             """
@@ -1698,7 +1780,7 @@ def hold_seats_atomic(
                 json.dumps(multi_leg_data) if multi_leg_data else None,
                 json.dumps(fare_breakdown),
                 trip_type,
-                cabin_class,
+                resolved_cabin,
                 json.dumps(extras_data) if extras_data else None,
                 discount_amt,
                 promo_code.strip().upper() if promo_code and discount_amt > 0 else None,

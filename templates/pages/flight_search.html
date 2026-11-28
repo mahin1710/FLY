@@ -128,15 +128,6 @@
         </div>
       </div>
 
-      <!-- Filter: Max Price -->
-      <div class="filter-group">
-        <div class="filter-group-header-flex">
-          <h4 class="filter-group-title">Max Price</h4>
-          <span class="filter-val-pill" id="priceRangeMaxText">৳200,000</span>
-        </div>
-        <input type="range" class="filter-slider" id="priceRangeSlider" min="1000" max="100000" step="500" value="100000" aria-label="Maximum flight price">
-      </div>
-
       <!-- Filter: Max Duration -->
       <div class="filter-group">
         <div class="filter-group-header-flex">
@@ -179,13 +170,9 @@
         <div class="sort-options-group">
           <span class="sort-label">Sort by:</span>
           <div class="sort-tabs-container">
-            <button type="button" class="sort-tab-btn active" data-sort="recommended" id="sortTabRecommended" title="Recommended: Balanced score considering price, duration, and direct routing">
+            <button type="button" class="sort-tab-btn active" data-sort="recommended" id="sortTabRecommended" title="Recommended: Balanced score considering duration and direct routing">
               <span>Recommended</span>
-              <span class="sort-hint">Best Value</span>
-            </button>
-            <button type="button" class="sort-tab-btn" data-sort="cheapest" id="sortTabCheapest" title="Cheapest: Pure ascending order of total price">
-              <span>Cheapest</span>
-              <span class="sort-hint">Lowest Fare</span>
+              <span class="sort-hint">Best Schedule</span>
             </button>
             <button type="button" class="sort-tab-btn" data-sort="fastest" id="sortTabFastest" title="Fastest: Pure ascending order of journey time">
               <span>Fastest</span>

@@ -468,18 +468,17 @@
 
             <div class="connecting-accordion-wrapper">
               <button type="button" class="btn-toggle-segments" onclick="FlightResultsController.toggleSegmentDetails('${f.id}')" aria-expanded="false" id="btnToggleSegments_${f.id}">
-                <span>Flight Details, Baggage &amp; Fare Breakdown</span>
+                <span>Flight Details, Baggage &amp; Seat Inventory</span>
                 <span class="accordion-chevron" aria-hidden="true">&#9662;</span>
               </button>
               <div class="connecting-segments-container" id="segmentsContainer_${f.id}" style="display:none;">
                 <div class="segment-timeline-item">
                   <div class="seg-item-header">
                     <strong>${escapeHtml(f.airlineName)} &bull; ${escapeHtml(f.flightNumber)} (${escapeHtml(f.aircraft)})</strong>
-                    <span class="seg-aircraft">${escapeHtml(this.searchParams.cabin)} Class</span>
+                    <span class="seg-aircraft">Seat-Based Pricing</span>
                   </div>
                   <div class="seg-item-times" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:8px;">
-                    <div><strong>Base Fare:</strong> ${formatMoney(f.unitFare)} / pax</div>
-                    <div><strong>Est. Airport Tax (12%):</strong> ${formatMoney(f.taxPerPax)} / pax</div>
+                    <div><strong>Fare Calculation:</strong> Shown after selecting seat(s)</div>
                     <div><strong>Baggage:</strong> ${escapeHtml(f.baggageSummary)}</div>
                     <div><strong>Seat Inventory:</strong> ${f.availableSeats} / ${f.totalSeats} open</div>
                   </div>
@@ -490,13 +489,12 @@
             <div class="flight-card-footer">
               <div class="footer-amenities-group">
                 <div class="baggage-pill">${escapeHtml(f.baggageSummary)}</div>
-                <div class="fare-family-pill">${escapeHtml(this.searchParams.cabin)}</div>
               </div>
               <div class="price-cta-group">
                 <div class="price-box">
-                  <span class="price-label">Estimated / passenger</span>
-                  <span class="price-val">${formatMoney(f.totalPerPax)}</span>
-                  <span class="price-sub-note">Includes 12% taxes &amp; fees</span>
+                  <span class="price-label">Ticket Fare</span>
+                  <span class="price-val" style="font-size:1rem;">Select Seat to View Fare</span>
+                  <span class="price-sub-note">Fare depends on chosen seat tier</span>
                 </div>
                 ${soldOut
                   ? `<button type="button" class="fly-btn fly-btn-outline" disabled>Sold Out</button>`

@@ -113,6 +113,8 @@ class SearchExpansionAndControlsTests(unittest.TestCase):
         self.assertIn("Select Travellers", seat_html)
         self.assertNotIn('id="seatCabinSelect"', seat_html)
         self.assertNotIn("Cabin Class", seat_html)
+        self.assertIn('id="fareAwaitingSeatNotice"', seat_html)
+        self.assertIn('id="fareBreakdownRows" class="is-hidden"', seat_html)
         self.assertIn('id="btnPlusAdults"', seat_html)
         self.assertIn('id="btnPlusChildren"', seat_html)
         self.assertIn('id="btnPlusInfants"', seat_html)
@@ -124,9 +126,30 @@ class SearchExpansionAndControlsTests(unittest.TestCase):
         self.assertEqual(st_f2, 200)
         self.assertGreater(fb2["totalPayable"], fb1["totalPayable"])
 
-        # Hold seats with 1 Adult + 1 Infant (1 seat) and verify checkout stores categories
+        # Seat-based fare differs strictly by selected seat tier (First > Business > Economy)
         _, _, sd = fetch("GET", "/api/flights/976/seats")
-        avail_id = next(s["id"] for s in sd["seats"] if s["status"] == "AVAILABLE")
+        seat_first = next(s["id"] for s in sd["seats"] if s["type"] == "first" and s["status"] == "AVAILABLE")
+        seat_bus = next(s["id"] for s in sd["seats"] if s["type"] == "business" and s["status"] == "AVAILABLE")
+        seat_econ = next(s["id"] for s in sd["seats"] if s["type"] == "economy" and s["status"] == "AVAILABLE")
+        _, _, fb_first = fetch("POST", "/api/flights/fare-breakdown", {"flightId": 976, "seatIds": [seat_first], "adults": 1})
+        _, _, fb_bus = fetch("POST", "/api/flights/fare-breakdown", {"flightId": 976, "seatIds": [seat_bus], "adults": 1})
+        _, _, fb_econ = fetch("POST", "/api/flights/fare-breakdown", {"flightId": 976, "seatIds": [seat_econ], "adults": 1})
+        self.assertEqual(fb_first["cabinClass"], "First")
+        self.assertEqual(fb_bus["cabinClass"], "Business")
+        self.assertEqual(fb_econ["cabinClass"], "Economy")
+        self.assertGreater(fb_first["totalPayable"], fb_bus["totalPayable"])
+        self.assertGreater(fb_bus["totalPayable"], fb_econ["totalPayable"])
+
+        # Incremental one-by-one selection adds each seat's cabin price cumulatively
+        _, _, fb_1plus2 = fetch("POST", "/api/flights/fare-breakdown", {"flightId": 976, "seatIds": [seat_first, seat_bus], "adults": 2})
+        _, _, fb_1plus2plus3 = fetch("POST", "/api/flights/fare-breakdown", {"flightId": 976, "seatIds": [seat_first, seat_bus, seat_econ], "adults": 3})
+        self.assertGreater(fb_1plus2["baseFare"], fb_first["baseFare"])
+        self.assertGreater(fb_1plus2plus3["baseFare"], fb_1plus2["baseFare"])
+        self.assertEqual(fb_1plus2plus3["baseFare"], fb_first["baseFare"] + fb_bus["baseFare"] + fb_econ["baseFare"])
+        self.assertIn("Mixed", fb_1plus2plus3["cabinClass"])
+
+        # Hold seats with 1 Adult + 1 Infant (1 seat) and verify checkout stores categories
+        avail_id = seat_econ
         st_h, _, hold = fetch(
             "POST",
             "/api/bookings/hold",
