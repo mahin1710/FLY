@@ -228,10 +228,13 @@ class ConcurrencyStressTests(unittest.TestCase):
         self.assertEqual(st, 201)
         ref = h["bookingReference"]
         self.created_refs.append(ref)
+        st_otp, otp_res = http_json("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tokens[30])
+        self.assertEqual(st_otp, 200)
+        otp_code = otp_res["devOtp"]
 
         same_key = f"SAMEKEY-{self.tag}"
         payloads = [
-            {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": same_key if i < 6 else f"DIFFKEY-{self.tag}-{i}"}
+            {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "otpCode": otp_code, "idempotencyKey": same_key if i < 6 else f"DIFFKEY-{self.tag}-{i}"}
             for i in range(10)
         ]
 

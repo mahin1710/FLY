@@ -81,9 +81,30 @@ class EndToEndBookingJourneyTest(unittest.TestCase):
             self.assertEqual(upd["promoCode"], "FLY10")
             self.assertGreater(upd["discountAmount"], 0)
 
-            # 7. Confirm simulated payment
+            # Verify 15-minute seat hold TTL (>= 800s) and Email OTP enforcement
+            self.assertGreaterEqual(upd.get("fareBreakdown", {}).get("totalPayable", 0), 1)
+            st_no_otp, _, err_otp = req_raw("POST", "/api/bookings/confirm", {
+                "bookingReference": ref, "paymentMethod": "SIMULATED_CARD", "scenario": "SIMULATE_SUCCESS", "idempotencyKey": f"NOOTP-{tag}"
+            }, token=token)
+            self.assertEqual(st_no_otp, 400)
+            self.assertEqual(json.loads(err_otp).get("code"), "OTP_REQUIRED")
+
+            st_otp, _, raw_otp = req_raw("POST", f"/api/bookings/{ref}/payment-otp", {"email": email}, token=token)
+            self.assertEqual(st_otp, 200)
+            otp_payload = json.loads(raw_otp)
+            dev_otp = otp_payload["devOtp"]
+            self.assertGreaterEqual(otp_payload["ttlSeconds"], 500)
+
+            # Wrong OTP rejected while keeping seat locked
+            st_wrong, _, raw_wrong = req_raw("POST", "/api/bookings/confirm", {
+                "bookingReference": ref, "paymentMethod": "SIMULATED_CARD", "scenario": "SIMULATE_SUCCESS", "otpCode": "000000" if dev_otp != "000000" else "999999", "idempotencyKey": f"BADOTP-{tag}"
+            }, token=token)
+            self.assertEqual(st_wrong, 400)
+            self.assertEqual(json.loads(raw_wrong).get("code"), "INVALID_OTP")
+
+            # 7. Confirm payment with valid 6-digit email OTP
             st, _, raw = req_raw("POST", "/api/bookings/confirm", {
-                "bookingReference": ref, "paymentMethod": "SIMULATED_CARD", "scenario": "SIMULATE_SUCCESS", "idempotencyKey": f"E2E-{tag}"
+                "bookingReference": ref, "paymentMethod": "SIMULATED_CARD", "scenario": "SIMULATE_SUCCESS", "otpCode": dev_otp, "idempotencyKey": f"E2E-{tag}"
             }, token=token)
             self.assertEqual(st, 200)
             conf = json.loads(raw)

@@ -8,7 +8,7 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify
 import database
 from fly.middleware.auth import get_current_user, require_roles
-from fly.services import cancellation_refund_service
+from fly.services import cancellation_refund_service, cancellation_approval_service
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -1126,3 +1126,82 @@ def api_admin_promos(promo_id=None):
     except Exception:
         conn.close()
         return jsonify({"error": f"Promo code '{code}' already exists."}), 409
+
+
+# ------------------------------------------------------------------
+# ADMIN CANCELLATION REQUEST APPROVAL WORKFLOW
+# ------------------------------------------------------------------
+@admin_bp.route("/api/admin/cancellations", methods=["GET"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_list_cancellations():
+    user = get_current_user()
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+    status_filter = (request.args.get("status") or "").strip().upper()
+    q = (request.args.get("q") or "").strip()
+    status_code, payload = cancellation_approval_service.admin_list_requests(
+        admin_user=user,
+        status_filter=status_filter,
+        q=q,
+        airline_scope=airline_scope,
+    )
+    return jsonify(payload), status_code
+
+
+@admin_bp.route("/api/admin/cancellations/<string:req_ref>", methods=["GET"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_get_cancellation(req_ref):
+    user = get_current_user()
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+    status_code, payload = cancellation_approval_service.admin_get_request_detail(req_ref.strip(), user)
+    if status_code == 200 and airline_scope and payload.get("request", {}).get("id_airline") != airline_scope:
+        return jsonify({"error": "Forbidden: Cancellation request belongs to another airline."}), 403
+    return jsonify(payload), status_code
+
+
+@admin_bp.route("/api/admin/cancellations/<string:req_ref>/approve", methods=["POST"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_approve_cancellation(req_ref):
+    user = get_current_user()
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+    # Verify tenant scope before approval
+    sc_detail, detail_payload = cancellation_approval_service.admin_get_request_detail(req_ref.strip(), user)
+    if sc_detail == 200 and airline_scope and detail_payload.get("request", {}).get("id_airline") != airline_scope:
+        return jsonify({"error": "Forbidden: Cannot approve cancellation for another airline."}), 403
+    data = request.get_json(silent=True) or {}
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    status_code, payload = cancellation_approval_service.admin_approve_request(
+        req_ref=req_ref.strip(),
+        admin_user=user,
+        reason=(data.get("reason") or data.get("note") or "Approved after administrative review").strip(),
+        gateway_scenario=(data.get("gatewayScenario") or "GATEWAY_PENDING").strip().upper(),
+        supplier_scenario=(data.get("supplierScenario") or "SUPPLIER_OK").strip().upper(),
+        ip_address=ip,
+    )
+    return jsonify(payload), status_code
+
+
+@admin_bp.route("/api/admin/cancellations/<string:req_ref>/reject", methods=["POST"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_reject_cancellation(req_ref):
+    user = get_current_user()
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+    sc_detail, detail_payload = cancellation_approval_service.admin_get_request_detail(req_ref.strip(), user)
+    if sc_detail == 200 and airline_scope and detail_payload.get("request", {}).get("id_airline") != airline_scope:
+        return jsonify({"error": "Forbidden: Cannot reject cancellation for another airline."}), 403
+    data = request.get_json(silent=True) or {}
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    status_code, payload = cancellation_approval_service.admin_reject_request(
+        req_ref=req_ref.strip(),
+        admin_user=user,
+        rejection_reason=(data.get("reason") or data.get("rejectionReason") or "").strip(),
+        ip_address=ip,
+    )
+    return jsonify(payload), status_code

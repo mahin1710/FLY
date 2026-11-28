@@ -2,6 +2,7 @@
 .env
 .env.local
 database/.fly_dev_secrets.json
+database/.dev_mailbox/
 
 # Node.js
 node_modules/

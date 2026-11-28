@@ -90,7 +90,9 @@ class FiveMasterWorkflowsTests(unittest.TestCase):
         st, _, hold = req("POST", "/api/bookings/hold", {"flightId": self.flight_id, "seatIds": [self.seats[2]]}, token=self.tok_m0)
         self.assertEqual(st, 201)
         ref = hold["bookingReference"]
-        st_c, _, conf = req("POST", "/api/bookings/confirm", {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
+        st_otp, _, otp_d = req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_m0)
+        self.assertEqual(st_otp, 200)
+        st_c, _, conf = req("POST", "/api/bookings/confirm", {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "otpCode": otp_d["devOtp"], "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
         self.assertEqual(st_c, 200)
         pnr = conf["pnrCode"]
 

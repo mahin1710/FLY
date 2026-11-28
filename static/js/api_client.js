@@ -56,7 +56,7 @@
 
   async function request(url, options) {
     const opts = Object.assign({ method: 'GET', credentials: 'same-origin' }, options || {});
-    const headers = Object.assign({}, opts.headers || {});
+    const headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, opts.headers || {});
     const token = getToken();
     if (token && !headers.Authorization) {
       headers.Authorization = 'Bearer ' + token;

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FLY — Travellers Selection, Interactive Seat Map & Atomic 10-Min Lock
+   FLY — Travellers Selection, Interactive Seat Map & Atomic 15-Min Lock
    ========================================================================== */
 (function () {
   'use strict';

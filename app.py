@@ -12,7 +12,8 @@ Modular Blueprint Architecture:
 
 import os
 import threading
-from flask import Flask, render_template, send_from_directory, request
+from urllib.parse import urlparse
+from flask import Flask, render_template, send_from_directory, request, jsonify
 from config import Config
 import database
 from fly.routes.pages import pages_bp
@@ -43,6 +44,24 @@ app.register_blueprint(bookings_bp)
 app.register_blueprint(admin_bp)
 
 
+@app.before_request
+def csrf_origin_guard():
+    """Enforce strict same-origin/CORS boundary on state-changing API routes."""
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.path.startswith("/api/"):
+        origin = (request.headers.get("Origin") or "").strip()
+        if origin and not Config.is_allowed_origin(origin):
+            return jsonify({"error": "Cross-origin state-changing request rejected by CSRF protection.", "code": "CSRF_REJECTED"}), 403
+        referer = (request.headers.get("Referer") or "").strip()
+        if not origin and referer:
+            parsed = urlparse(referer)
+            ref_origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
+            if ref_origin and not Config.is_allowed_origin(ref_origin):
+                return jsonify({"error": "Cross-site referer rejected by CSRF protection.", "code": "CSRF_REJECTED"}), 403
+        # Reject browser cookie-only form submissions lacking CSRF custom header or Bearer token
+        if request.headers.get("Cookie") and not request.headers.get("Authorization") and not request.headers.get("X-Requested-With") and not origin:
+            return jsonify({"error": "Missing CSRF request header.", "code": "CSRF_HEADER_REQUIRED"}), 403
+
+
 @app.after_request
 def apply_security_and_cors_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -53,7 +72,7 @@ def apply_security_and_cors_headers(response):
     if origin and Config.is_allowed_origin(origin):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Idempotency-Key"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Idempotency-Key, X-Requested-With"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
     return response
 

@@ -157,6 +157,11 @@ def admin_bookings_page():
     return render_template("pages/admin_operations.html", admin_tab="bookings")
 
 
+@pages_bp.route("/admin/cancellations")
+def admin_cancellations_page():
+    return render_template("pages/admin_operations.html", admin_tab="cancellations")
+
+
 @pages_bp.route("/admin/refunds")
 def admin_refunds_page():
     return render_template("pages/admin_operations.html", admin_tab="refunds")

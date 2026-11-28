@@ -159,12 +159,35 @@ class Config:
     DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 
     # Seat Locking & Concurrency Policy (Central Authority)
-    SEAT_LOCK_MINUTES = int(os.environ.get("SEAT_LOCK_MINUTES", 10))
+    SEAT_LOCK_MINUTES = int(os.environ.get("SEAT_LOCK_MINUTES", 15))
     SEAT_EXTENSION_MINUTES = int(os.environ.get("SEAT_EXTENSION_MINUTES", 2))
     MAX_LOCK_EXTENSIONS = 1
     LOCK_SWEEP_INTERVAL_SECONDS = int(os.environ.get("LOCK_SWEEP_INTERVAL_SECONDS", 30))
     MAX_SEATS_PER_BOOKING = int(os.environ.get("MAX_SEATS_PER_BOOKING", 9))
     BOOKING_TIMEZONE = os.environ.get("BOOKING_TIMEZONE", "Asia/Dhaka")
+
+    # Email / SMTP Delivery & OTP Verification (supports SMTP_* and MAIL_* env vars)
+    SMTP_HOST = (os.environ.get("SMTP_HOST") or os.environ.get("MAIL_SERVER") or "").strip()
+    SMTP_PORT = int(os.environ.get("SMTP_PORT") or os.environ.get("MAIL_PORT") or 587)
+    SMTP_USER = (os.environ.get("SMTP_USER") or os.environ.get("MAIL_USERNAME") or "").strip()
+    SMTP_PASSWORD = (os.environ.get("SMTP_PASSWORD") or os.environ.get("MAIL_PASSWORD") or "").strip()
+    SMTP_FROM = (
+        os.environ.get("SMTP_FROM")
+        or os.environ.get("MAIL_DEFAULT_SENDER")
+        or os.environ.get("SMTP_USER")
+        or os.environ.get("MAIL_USERNAME")
+        or "noreply@fly-booking.com"
+    ).strip()
+    SMTP_USE_TLS = (os.environ.get("SMTP_USE_TLS") or os.environ.get("MAIL_USE_TLS") or "true").lower() in ("1", "true", "yes")
+    PAYMENT_OTP_TTL_MINUTES = int(os.environ.get("PAYMENT_OTP_TTL_MINUTES", 10))
+    PAYMENT_OTP_MAX_ATTEMPTS = int(os.environ.get("PAYMENT_OTP_MAX_ATTEMPTS", 5))
+    CANCELLATION_OTP_TTL_MINUTES = int(os.environ.get("CANCELLATION_OTP_TTL_MINUTES", 5))
+    CANCELLATION_OTP_RESEND_COOLDOWN_SECONDS = int(os.environ.get("CANCELLATION_OTP_RESEND_COOLDOWN_SECONDS", 60))
+    CANCELLATION_OTP_MAX_ATTEMPTS = int(os.environ.get("CANCELLATION_OTP_MAX_ATTEMPTS", 5))
+
+    @classmethod
+    def is_smtp_configured(cls) -> bool:
+        return bool(cls.SMTP_HOST and ((cls.SMTP_USER and cls.SMTP_PASSWORD) or os.environ.get("SMTP_ALLOW_NOAUTH", "").lower() in ("1", "true", "yes")))
 
     # External Providers & Payment Gateways
     FLIGHT_PROVIDER_ACTIVE = os.environ.get("FLIGHT_PROVIDER_ACTIVE", "DEMO_LOCAL").strip().upper()

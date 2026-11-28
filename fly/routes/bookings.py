@@ -9,7 +9,7 @@ from config import Config
 import database
 from fly.middleware.auth import check_rate_limit, get_current_user, require_auth, require_roles, verify_booking_access
 from fly.services.pdf_service import build_ticket_pdf, build_all_tickets_pdf
-from fly.services import qr_service, cancellation_refund_service
+from fly.services import qr_service, cancellation_refund_service, otp_service, cancellation_approval_service
 
 bookings_bp = Blueprint("bookings", __name__)
 
@@ -407,6 +407,19 @@ def api_update_booking_details(booking_ref):
         conn.close()
 
 
+@bookings_bp.route("/api/bookings/<string:booking_ref>/payment-otp", methods=["POST"])
+@require_auth
+def api_send_payment_otp(booking_ref):
+    if not check_rate_limit("payment_otp", limit=15, window_seconds=300):
+        return jsonify({"error": "Too many OTP requests. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
+    user = get_current_user()
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or data.get("contactEmail") or "").strip() or None
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    status_code, payload = otp_service.send_payment_otp(booking_ref, user, recipient_email=email, ip_address=ip)
+    return jsonify(payload), status_code
+
+
 @bookings_bp.route("/api/bookings/confirm", methods=["POST"])
 @require_auth
 def api_confirm_payment():
@@ -417,6 +430,7 @@ def api_confirm_payment():
     transaction_ref = data.get("transactionRef")
     idempotency_key = (data.get("idempotencyKey") or request.headers.get("Idempotency-Key") or "").strip()
     scenario = (data.get("scenario") or "SIMULATE_SUCCESS").strip().upper()
+    otp_code = (data.get("otpCode") or data.get("otp") or "").strip()
 
     if not booking_ref:
         return jsonify({"error": "bookingReference is required."}), 400
@@ -431,10 +445,16 @@ def api_confirm_payment():
         scenario=scenario,
         issuance_scenario=data.get("issuanceScenario") or "ISSUED_IMMEDIATELY",
         ip_address=ip,
+        otp_code=otp_code or None,
     )
 
     if not success:
-        status_code = 410 if code in ("RESERVATION_EXPIRED", "PAYMENT_TIMEOUT") else (403 if code == "FORBIDDEN" else (409 if code in ("CONFLICT", "DUPLICATE_PAYMENT_ATTEMPT") else 400))
+        status_code = (
+            410 if code in ("RESERVATION_EXPIRED", "PAYMENT_TIMEOUT", "OTP_EXPIRED") else
+            (403 if code == "FORBIDDEN" else
+            (429 if code == "OTP_LOCKED" else
+            (409 if code in ("CONFLICT", "DUPLICATE_PAYMENT_ATTEMPT") else 400)))
+        )
         return jsonify({"error": msg, "code": code}), status_code
 
     return jsonify({"success": True, "status": "CONFIRMED", "message": msg, **result_data})
@@ -546,6 +566,72 @@ def api_reject_refund_quote(quote_ref):
         quote_ref, user, reason=(data.get("reason") or "Customer declined quote").strip()
     )
     return jsonify(payload), status_code
+
+
+@bookings_bp.route("/api/cancellations/requests/initiate", methods=["POST"])
+@require_auth
+def api_initiate_cancellation_request():
+    if not check_rate_limit("cancel_otp_initiate", limit=12, window_seconds=300):
+        return jsonify({"error": "Too many cancellation OTP requests. Please wait before trying again.", "code": "RATE_LIMITED"}), 429
+    user = get_current_user()
+    data = request.get_json(silent=True) or {}
+    booking_ref = (data.get("bookingReference") or data.get("pnr") or "").strip()
+    if not booking_ref:
+        return jsonify({"error": "bookingReference is required."}), 400
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    status_code, payload = cancellation_approval_service.initiate_cancellation_request(
+        booking_ref_or_pnr=booking_ref,
+        user=user,
+        quote_id=data.get("quoteId"),
+        quote_ref=data.get("quoteRef"),
+        customer_agreed=bool(data.get("customerAgreed") or data.get("confirmAgreement")),
+        cancellation_type=(data.get("cancellationType") or "VOLUNTARY").strip().upper(),
+        reason=(data.get("reason") or "").strip(),
+        selected_ticket_ids=data.get("selectedTicketIds"),
+        selected_segment_ids=data.get("selectedSegmentIds"),
+        ip_address=ip,
+    )
+    return jsonify(payload), status_code
+
+
+@bookings_bp.route("/api/cancellations/requests/<string:req_ref>/resend-otp", methods=["POST"])
+@require_auth
+def api_resend_cancellation_otp(req_ref):
+    if not check_rate_limit("cancel_otp_resend", limit=12, window_seconds=300):
+        return jsonify({"error": "Too many resend attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
+    user = get_current_user()
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    status_code, payload = cancellation_approval_service.resend_cancellation_otp(
+        req_ref=req_ref.strip(),
+        user=user,
+        ip_address=ip,
+    )
+    return jsonify(payload), status_code
+
+
+@bookings_bp.route("/api/cancellations/requests/<string:req_ref>/verify-otp", methods=["POST"])
+@require_auth
+def api_verify_cancellation_otp(req_ref):
+    if not check_rate_limit("cancel_otp_verify", limit=18, window_seconds=300):
+        return jsonify({"error": "Too many verification attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
+    user = get_current_user()
+    data = request.get_json(silent=True) or {}
+    otp_code = (data.get("otpCode") or data.get("otp") or "").strip()
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    status_code, payload = cancellation_approval_service.verify_cancellation_otp(
+        req_ref=req_ref.strip(),
+        user=user,
+        otp_code=otp_code,
+        ip_address=ip,
+    )
+    return jsonify(payload), status_code
+
+
+@bookings_bp.route("/api/cancellations/requests/my", methods=["GET"])
+@require_auth
+def api_my_cancellation_requests():
+    user = get_current_user()
+    return jsonify({"requests": cancellation_approval_service.get_my_cancellation_requests(user)})
 
 
 @bookings_bp.route("/api/refunds/my", methods=["GET"])

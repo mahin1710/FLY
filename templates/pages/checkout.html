@@ -107,8 +107,25 @@
             </select>
           </div>
         </div>
+        <div style="padding: 14px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-subtle); margin-bottom: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+            <div>
+              <strong style="font-size: 0.94rem;">Email OTP Confirmation Required</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">
+                Send a 6-digit single-use verification OTP to your Booking Contact Email before confirming payment.
+              </div>
+            </div>
+            <button type="button" id="btnSendPaymentOtp" class="fly-btn fly-btn-outline">Send Email OTP</button>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input type="text" id="paymentOtpInput" class="fly-input" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="Enter 6-digit Email OTP" aria-label="6-digit Email OTP" style="max-width: 240px; font-family: var(--font-mono); letter-spacing: 0.14em; font-weight: 700;">
+            <span id="otpExpiryHint" style="font-size: 0.8rem; color: var(--text-muted);"></span>
+          </div>
+          <div id="otpDeliveryNotice" class="fly-alert fly-alert-info is-hidden" role="status" style="margin-top: 10px; font-size: 0.84rem;"></div>
+        </div>
+
         <p style="margin: 0 0 16px; font-size: 0.82rem; color: var(--text-muted);">
-          Protected by database idempotency keys. Double submissions will never duplicate charges or tickets.
+          Protected by database idempotency keys &amp; single-use email OTP. Double submissions never duplicate charges or tickets.
         </p>
         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
           <button type="button" id="btnConfirmPay" class="fly-btn fly-btn-primary" style="flex: 1; min-width: 220px; height: 48px;">

@@ -56,7 +56,7 @@
         document.getElementById('lockStatusBadge').className = 'fly-badge fly-badge-danger';
         if (payBtn) payBtn.disabled = true;
         if (extendBtn) extendBtn.disabled = true;
-        showAlert('Your 10-minute seat lock has expired and seats were released. Please select seats again.', true);
+        showAlert('Your 15-minute seat lock has expired and seats were released. Please select seats again.', true);
         return;
       }
       state.secondsLeft -= 1;
@@ -298,6 +298,47 @@
     });
   }
 
+  const sendOtpBtn = document.getElementById('btnSendPaymentOtp');
+  const otpInput = document.getElementById('paymentOtpInput');
+  const otpNotice = document.getElementById('otpDeliveryNotice');
+  const otpHint = document.getElementById('otpExpiryHint');
+
+  if (sendOtpBtn) {
+    sendOtpBtn.addEventListener('click', async () => {
+      const emailEl = document.getElementById('contactEmail');
+      const email = emailEl ? emailEl.value.trim() : '';
+      if (!email || !email.includes('@')) {
+        showAlert('Please enter a valid Booking Contact Email before requesting your OTP.', true);
+        return;
+      }
+      sendOtpBtn.disabled = true;
+      sendOtpBtn.textContent = 'Sending OTP...';
+      try {
+        await syncDetailsToServer(false).catch(() => {});
+        const res = await window.FlyApi.post('/api/bookings/' + encodeURIComponent(bookingRef) + '/payment-otp', { email });
+        if (otpNotice) {
+          let html = `<strong>${window.FlyApi.escapeHtml(res.message || 'OTP dispatched.')}</strong>`;
+          if (res.devOtp) {
+            html += `<div style="margin-top:6px;">Dev Outbox OTP: <strong style="font-family:var(--font-mono);font-size:1rem;">${window.FlyApi.escapeHtml(res.devOtp)}</strong> <span style="font-size:0.78rem;opacity:0.85;">(Configure SMTP env vars to send to live inboxes)</span></div>`;
+          }
+          otpNotice.innerHTML = html;
+          otpNotice.className = 'fly-alert fly-alert-info';
+          otpNotice.classList.remove('is-hidden');
+        }
+        if (otpHint && res.ttlSeconds) {
+          otpHint.textContent = `Valid for ${Math.ceil(Number(res.ttlSeconds) / 60)} min (until ${res.expiresAt || 'hold expiry'} UTC)`;
+        }
+        sendOtpBtn.textContent = 'Resend Email OTP';
+        if (otpInput) otpInput.focus();
+      } catch (err) {
+        showAlert(err.message || 'Could not send email OTP.', true);
+        sendOtpBtn.textContent = 'Send Email OTP';
+      } finally {
+        sendOtpBtn.disabled = false;
+      }
+    });
+  }
+
   if (payBtn) {
     payBtn.addEventListener('click', async () => {
       const paxBlocks = Array.from(document.querySelectorAll('.pax-form-block'));
@@ -312,16 +353,24 @@
         return;
       }
 
+      const method = document.getElementById('paymentMethodSelect').value;
+      const scenario = document.getElementById('paymentScenarioSelect').value;
+      const otpCode = otpInput ? otpInput.value.trim() : '';
+      if (scenario === 'SIMULATE_SUCCESS' && !/^\d{6}$/.test(otpCode)) {
+        showAlert('Please click "Send Email OTP" and enter the 6-digit verification code sent to your email.', true);
+        if (otpInput) otpInput.focus();
+        return;
+      }
+
       payBtn.disabled = true;
-      payBtn.textContent = 'Authorizing Payment...';
+      payBtn.textContent = 'Verifying OTP & Authorizing Payment...';
       try {
         await syncDetailsToServer(false);
-        const method = document.getElementById('paymentMethodSelect').value;
-        const scenario = document.getElementById('paymentScenarioSelect').value;
         const res = await window.FlyApi.post('/api/bookings/confirm', {
           bookingReference: bookingRef,
           paymentMethod: method,
           scenario: scenario,
+          otpCode: otpCode,
           idempotencyKey: state.idempotencyKey
         });
         try { sessionStorage.removeItem('fly_active_booking_ref'); } catch (_) {}
@@ -329,7 +378,7 @@
         window.location.href = '/ticket/' + encodeURIComponent(pnr);
       } catch (err) {
         state.idempotencyKey = 'PAY-' + bookingRef + '-' + Date.now();
-        showAlert(err.message || 'Payment failed or timed out. Seats were released.', true);
+        showAlert(err.message || 'Payment authorization failed.', true);
         payBtn.disabled = false;
         payBtn.textContent = 'Complete Payment & Issue E-Ticket';
       }

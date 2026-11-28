@@ -91,6 +91,8 @@ class QrTicketingAndLanTests(unittest.TestCase):
         self.assertEqual(st, 201)
         ref = hold["bookingReference"]
         try:
+            st_o1, _, o1 = req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_user)
+            self.assertEqual(st_o1, 200)
             st_c, _, conf = req(
                 "POST",
                 "/api/bookings/confirm",
@@ -98,6 +100,7 @@ class QrTicketingAndLanTests(unittest.TestCase):
                     "bookingReference": ref,
                     "scenario": "SIMULATE_SUCCESS",
                     "issuanceScenario": "DEFER_ISSUANCE",
+                    "otpCode": o1["devOtp"],
                     "idempotencyKey": uuid.uuid4().hex,
                 },
                 token=self.tok_user,
@@ -142,10 +145,12 @@ class QrTicketingAndLanTests(unittest.TestCase):
         self.assertEqual(st, 201)
         ref = hold["bookingReference"]
         try:
+            st_o2, _, o2 = req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_user)
+            self.assertEqual(st_o2, 200)
             st_c, _, conf = req(
                 "POST",
                 "/api/bookings/confirm",
-                {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": uuid.uuid4().hex},
+                {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "otpCode": o2["devOtp"], "idempotencyKey": uuid.uuid4().hex},
                 token=self.tok_user,
             )
             self.assertEqual(st_c, 200)
@@ -259,10 +264,12 @@ class QrTicketingAndLanTests(unittest.TestCase):
         self.assertEqual(st, 201)
         ref = hold["bookingReference"]
         try:
+            st_o2, _, o2 = req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_user)
+            self.assertEqual(st_o2, 200)
             st_c, _, conf = req(
                 "POST",
                 "/api/bookings/confirm",
-                {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": uuid.uuid4().hex},
+                {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "otpCode": o2["devOtp"], "idempotencyKey": uuid.uuid4().hex},
                 token=self.tok_user,
             )
             self.assertEqual(st_c, 200)

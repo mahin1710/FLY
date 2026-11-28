@@ -76,6 +76,8 @@ class CancellationAndRefundSystemTests(unittest.TestCase):
             conn.execute("UPDATE bookings SET fare_family = ? WHERE booking_reference = ?", (fare_family, ref))
             conn.commit()
             conn.close()
+        st_otp, otp_res = req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_m0)
+        self.assertEqual(st_otp, 200)
         st_c, conf = req(
             "POST",
             "/api/bookings/confirm",
@@ -84,6 +86,7 @@ class CancellationAndRefundSystemTests(unittest.TestCase):
                 "paymentMethod": method,
                 "scenario": "SIMULATE_SUCCESS",
                 "issuanceScenario": issuance,
+                "otpCode": otp_res["devOtp"],
                 "idempotencyKey": uuid.uuid4().hex,
             },
             token=self.tok_m0,
@@ -296,7 +299,8 @@ class CancellationAndRefundSystemTests(unittest.TestCase):
         # Hold under current active policy (350 BDT cancel fee)
         _, h_bk = req("POST", "/api/bookings/hold", {"flightId": dom_fid, "seatIds": [seats[0]]}, token=self.tok_m0)
         ref_bk = h_bk["bookingReference"]
-        req("POST", "/api/bookings/confirm", {"bookingReference": ref_bk, "paymentMethod": "BKASH", "scenario": "SIMULATE_SUCCESS", "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
+        _, otp_bk = req("POST", f"/api/bookings/{ref_bk}/payment-otp", {}, token=self.tok_m0)
+        req("POST", "/api/bookings/confirm", {"bookingReference": ref_bk, "paymentMethod": "BKASH", "scenario": "SIMULATE_SUCCESS", "otpCode": otp_bk["devOtp"], "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
         expected_ver = h_bk.get("fareBreakdown", {}).get("feePolicy", {}).get("version") or "FLY-POL-V1"
 
         # Publish temporary higher fee policy; historical booking must keep its purchase-time version & fee
@@ -325,7 +329,8 @@ class CancellationAndRefundSystemTests(unittest.TestCase):
         _, h_ng = req("POST", "/api/bookings/hold", {"flightId": dom_fid, "seatIds": [seats[1]]}, token=self.tok_m0)
         ref_ng = h_ng["bookingReference"]
         try:
-            req("POST", "/api/bookings/confirm", {"bookingReference": ref_ng, "paymentMethod": "NAGAD", "scenario": "SIMULATE_SUCCESS", "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
+            _, otp_ng = req("POST", f"/api/bookings/{ref_ng}/payment-otp", {}, token=self.tok_m0)
+            req("POST", "/api/bookings/confirm", {"bookingReference": ref_ng, "paymentMethod": "NAGAD", "scenario": "SIMULATE_SUCCESS", "otpCode": otp_ng["devOtp"], "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
             _, q_ng = req("POST", "/api/cancellations/quote", {"bookingReference": ref_ng, "cancellationType": "AIRLINE_INITIATED"}, token=self.tok_m0)
             st_cng, cng = req("POST", "/api/cancellations/confirm", {"bookingReference": ref_ng, "quoteId": q_ng["quoteId"], "customerConfirmed": True, "gatewayScenario": "GATEWAY_FAIL"}, token=self.tok_m0)
             self.assertEqual(st_cng, 200)

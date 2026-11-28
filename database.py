@@ -900,6 +900,145 @@ def init_db():
         """
     )
 
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS payment_otp_challenges (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            booking_reference TEXT NOT NULL,
+            id_account INTEGER NOT NULL,
+            recipient_email TEXT NOT NULL,
+            otp_hash TEXT NOT NULL,
+            delivery_mode TEXT NOT NULL DEFAULT 'DEV_OUTBOX',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 5,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT,
+            revoked_at TEXT
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_payment_otp_booking ON payment_otp_challenges(booking_reference, id DESC);")
+
+    # ------------------------------------------------------------------
+    # SECURE EMAIL OTP & ADMIN-APPROVED CANCELLATION WORKFLOW TABLES
+    # ------------------------------------------------------------------
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cancellation_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_ref TEXT UNIQUE NOT NULL,
+            id_account INTEGER NOT NULL,
+            id_booking INTEGER NOT NULL,
+            booking_reference TEXT NOT NULL,
+            id_airline INTEGER NOT NULL,
+            primary_ticket_id INTEGER,
+            ticket_ids_json TEXT,
+            ticket_numbers TEXT,
+            quote_id INTEGER,
+            quote_ref TEXT,
+            cancellation_type TEXT NOT NULL DEFAULT 'VOLUNTARY',
+            reason TEXT NOT NULL,
+            original_amount_minor INTEGER NOT NULL DEFAULT 0,
+            penalty_minor INTEGER NOT NULL DEFAULT 0,
+            service_fee_minor INTEGER NOT NULL DEFAULT 0,
+            refundable_amount_minor INTEGER NOT NULL DEFAULT 0,
+            refund_method TEXT,
+            refund_calculation_snapshot_json TEXT,
+            selected_ticket_ids_json TEXT,
+            selected_segment_ids_json TEXT,
+            otp_verified INTEGER NOT NULL DEFAULT 0,
+            otp_verified_at TEXT,
+            customer_confirmed_at TEXT,
+            status TEXT NOT NULL DEFAULT 'OTP_PENDING' CHECK(status IN (
+                'OTP_PENDING', 'PENDING_ADMIN_APPROVAL', 'APPROVED', 'REJECTED',
+                'CANCELLATION_PROCESSING', 'CANCELLED', 'FAILED'
+            )),
+            admin_id INTEGER,
+            admin_decision TEXT,
+            admin_decision_reason TEXT,
+            decided_at TEXT,
+            cancellation_id INTEGER,
+            refund_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(id_account) REFERENCES accounts(id),
+            FOREIGN KEY(id_booking) REFERENCES bookings(id),
+            FOREIGN KEY(id_airline) REFERENCES airLines(id),
+            FOREIGN KEY(primary_ticket_id) REFERENCES tickets(id),
+            FOREIGN KEY(quote_id) REFERENCES refund_quotes(id),
+            FOREIGN KEY(admin_id) REFERENCES accounts(id),
+            FOREIGN KEY(cancellation_id) REFERENCES cancellations(id),
+            FOREIGN KEY(refund_id) REFERENCES refunds(id)
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_can_req_booking ON cancellation_requests(booking_reference, status);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_can_req_airline_status ON cancellation_requests(id_airline, status, id DESC);")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cancellation_otp (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            booking_reference TEXT NOT NULL,
+            id_account INTEGER NOT NULL,
+            recipient_email TEXT NOT NULL,
+            otp_hash TEXT NOT NULL,
+            delivery_mode TEXT NOT NULL DEFAULT 'DEV_LOCAL_MAILBOX',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 5,
+            created_at TEXT NOT NULL,
+            last_sent_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            verified_at TEXT,
+            consumed_at TEXT,
+            revoked_at TEXT,
+            FOREIGN KEY(request_id) REFERENCES cancellation_requests(id) ON DELETE CASCADE,
+            FOREIGN KEY(id_account) REFERENCES accounts(id)
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_can_otp_req ON cancellation_otp(request_id, id DESC);")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cancellation_approval_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            booking_reference TEXT NOT NULL,
+            admin_id INTEGER NOT NULL,
+            admin_role TEXT NOT NULL,
+            decision TEXT NOT NULL CHECK(decision IN ('APPROVED', 'REJECTED')),
+            decision_reason TEXT,
+            refund_snapshot_json TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(request_id) REFERENCES cancellation_requests(id) ON DELETE CASCADE,
+            FOREIGN KEY(admin_id) REFERENCES accounts(id)
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_can_app_log_req ON cancellation_approval_logs(request_id, id DESC);")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cancellation_status_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL,
+            from_status TEXT,
+            to_status TEXT NOT NULL,
+            note TEXT,
+            actor_id INTEGER,
+            actor_role TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(request_id) REFERENCES cancellation_requests(id) ON DELETE CASCADE
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_can_hist_req ON cancellation_status_history(request_id, id ASC);")
+
+    cursor.execute("CREATE VIEW IF NOT EXISTS refund_records AS SELECT * FROM refunds;")
+
     conn.commit()
     conn.close()
 
@@ -2211,6 +2350,7 @@ def confirm_payment_atomic(
     scenario: str = "SIMULATE_SUCCESS",
     issuance_scenario: str = "ISSUED_IMMEDIATELY",
     ip_address: str = None,
+    otp_code: str = None,
 ):
     """
     Idempotently processes payment scenarios:
@@ -2356,7 +2496,29 @@ def confirm_payment_atomic(
             cursor.execute("COMMIT;")
             return False, "Simulated payment gateway timed out. Seats released back to inventory.", "PAYMENT_TIMEOUT", None
 
-        # 6. SIMULATE_SUCCESS -> Capture payment + PNR + ledger + conditional immediate vs deferred ticket issuance
+        # 6. SIMULATE_SUCCESS -> Verify Email OTP, then capture payment + PNR + ledger + issue tickets/QR
+        from fly.services import otp_service
+        otp_ok, otp_err, otp_code_err, commit_counter = otp_service.verify_and_consume_otp_in_tx(
+            cursor, booking_ref, otp_code, account_id, ip_address=ip_address
+        )
+        if not otp_ok:
+            log_audit_event(
+                cursor,
+                event_type="PAYMENT_OTP_REJECTED",
+                result=otp_code_err or "INVALID_OTP",
+                actor_id=account_id,
+                airline_id=booking["id_airline"],
+                flight_id=booking["id_flight"],
+                reservation_ref=booking_ref,
+                details=otp_err or "Payment OTP validation failed.",
+                ip_address=ip_address,
+            )
+            if commit_counter:
+                cursor.execute("COMMIT;")
+            else:
+                cursor.execute("ROLLBACK;")
+            return False, otp_err, otp_code_err, None
+
         defer_issue = (str(issuance_scenario or "").strip().upper() == "DEFER_ISSUANCE")
         pnr_code = booking["pnr_code"] or _generate_unique_pnr(cursor)
         target_b_status = "TICKETING_PENDING" if defer_issue else "CONFIRMED"

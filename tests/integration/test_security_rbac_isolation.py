@@ -130,9 +130,11 @@ class SecurityAndIsolationTests(unittest.TestCase):
         ref2 = h2["bookingReference"]
         ikey = f"IDEM-{uuid.uuid4().hex}"
         try:
-            ok1, c1 = http_req("POST", "/api/bookings/confirm", {"bookingReference": ref2, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": ikey}, token=self.tok_m0)
+            st_o, o_res = http_req("POST", f"/api/bookings/{ref2}/payment-otp", {}, token=self.tok_m0)
+            self.assertEqual(st_o, 200)
+            ok1, c1 = http_req("POST", "/api/bookings/confirm", {"bookingReference": ref2, "scenario": "SIMULATE_SUCCESS", "otpCode": o_res["devOtp"], "idempotencyKey": ikey}, token=self.tok_m0)
             self.assertEqual(ok1, 200)
-            ok2, c2 = http_req("POST", "/api/bookings/confirm", {"bookingReference": ref2, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": ikey}, token=self.tok_m0)
+            ok2, c2 = http_req("POST", "/api/bookings/confirm", {"bookingReference": ref2, "scenario": "SIMULATE_SUCCESS", "otpCode": o_res["devOtp"], "idempotencyKey": ikey}, token=self.tok_m0)
             self.assertEqual(ok2, 200)
             self.assertTrue(c2.get("alreadyConfirmed"))
             self.assertEqual(c1.get("pnrCode"), c2.get("pnrCode"))
@@ -195,7 +197,8 @@ class SecurityAndIsolationTests(unittest.TestCase):
         self.assertEqual(st_h, 201)
         ref = hold["bookingReference"]
         try:
-            st_p, _ = http_req("POST", "/api/bookings/confirm", {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
+            _, o_p = http_req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_m0)
+            st_p, _ = http_req("POST", "/api/bookings/confirm", {"bookingReference": ref, "scenario": "SIMULATE_SUCCESS", "otpCode": o_p["devOtp"], "idempotencyKey": uuid.uuid4().hex}, token=self.tok_m0)
             self.assertEqual(st_p, 200)
             st_cancel_fl, body_fl = http_req("PUT", f"/api/airline/flights/{fid}", {"status": "CANCELLED"}, token=self.tok_bg)
             self.assertEqual(st_cancel_fl, 409)
