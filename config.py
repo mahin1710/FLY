@@ -144,9 +144,12 @@ class Config:
         if o.strip()
     ]
 
-    # QR Verification URL Configuration (Never derives from untrusted Host headers)
+    # QR Verification URL & Optional Local Dev HTTPS Configuration
     QR_VERIFY_BASE_URL = os.environ.get("QR_VERIFY_BASE_URL", "").strip().rstrip("/")
     APP_BASE_URL = os.environ.get("APP_BASE_URL", "").strip().rstrip("/")
+    ENABLE_DEV_HTTPS = os.environ.get("ENABLE_DEV_HTTPS", "false").lower() in ("1", "true", "yes")
+    SSL_CERT_FILE = os.environ.get("SSL_CERT_FILE", "").strip()
+    SSL_KEY_FILE = os.environ.get("SSL_KEY_FILE", "").strip()
     QR_TOKEN_EXPIRY_DAYS = int(os.environ.get("QR_TOKEN_EXPIRY_DAYS", 0))
     QR_VERIFY_RATE_LIMIT = int(os.environ.get("QR_VERIFY_RATE_LIMIT", 40))
     QR_VERIFY_RATE_WINDOW = int(os.environ.get("QR_VERIFY_RATE_WINDOW", 60))
@@ -206,10 +209,11 @@ class Config:
         if cls.ENV == "production":
             raise RuntimeError("QR_VERIFY_BASE_URL (or HTTPS APP_BASE_URL) must be configured in production.")
 
+        scheme = "https" if cls.ENABLE_DEV_HTTPS else "http"
         lan_ip = detect_lan_ipv4()
         if lan_ip:
-            return f"http://{lan_ip}:{cls.PORT}"
-        return f"http://{cls.HOST if cls.HOST != '0.0.0.0' else 'fly.local'}:{cls.PORT}"
+            return f"{scheme}://{lan_ip}:{cls.PORT}"
+        return f"{scheme}://{cls.HOST if cls.HOST != '0.0.0.0' else 'fly.local'}:{cls.PORT}"
 
     @classmethod
     def is_allowed_origin(cls, origin: str) -> bool:

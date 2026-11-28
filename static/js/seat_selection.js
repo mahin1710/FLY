@@ -26,17 +26,10 @@
 
   if (state.infants > state.adults) state.infants = state.adults;
 
-  const cabinSelect = document.getElementById('seatCabinSelect');
   const gridContainer = document.getElementById('cabinGridContainer');
   const holdBtn = document.getElementById('btnHoldSeatsContinue');
   const alertBox = document.getElementById('seatMapAlert');
   const revalidateNotice = document.getElementById('fareRevalidateNotice');
-
-  if (cabinSelect) {
-    const cLower = state.cabin.toLowerCase();
-    cabinSelect.value = cLower.includes('first') ? 'First' : (cLower.includes('bus') ? 'Business' : 'Economy');
-    state.cabin = cabinSelect.value;
-  }
 
   function esc(s) {
     return window.FlyApi ? window.FlyApi.escapeHtml(s) : String(s || '');
@@ -257,7 +250,7 @@
       });
       const newTotal = Number(fb.totalPayable || 0);
       if (paxChanged && state.lastKnownFare !== null && newTotal !== state.lastKnownFare && revalidateNotice) {
-        revalidateNotice.textContent = `Fare updated for ${document.getElementById('farePaxSummary').textContent} (${state.cabin}): ${window.FlyApi.formatBDT(newTotal)}`;
+        revalidateNotice.textContent = `Fare updated for ${document.getElementById('farePaxSummary').textContent}: ${window.FlyApi.formatBDT(newTotal)}`;
         revalidateNotice.classList.remove('is-hidden');
       }
       state.lastKnownFare = newTotal;
@@ -331,13 +324,6 @@
   document.getElementById('btnMinusInfants').addEventListener('click', () => adjustTravellers('infants', -1));
   document.getElementById('btnPlusInfants').addEventListener('click', () => adjustTravellers('infants', 1));
 
-  if (cabinSelect) {
-    cabinSelect.addEventListener('change', () => {
-      state.cabin = cabinSelect.value;
-      updateSelectionSummary(true);
-    });
-  }
-
   if (holdBtn) {
     holdBtn.addEventListener('click', holdSelectedSeats);
   }
@@ -350,10 +336,7 @@
       if (obj.adults) state.adults = obj.adults;
       if (obj.children != null) state.children = obj.children;
       if (obj.infants != null) state.infants = obj.infants;
-      if (obj.cabin && cabinSelect) {
-        cabinSelect.value = obj.cabin;
-        state.cabin = obj.cabin;
-      }
+      if (obj.cabin) state.cabin = obj.cabin;
       sessionStorage.removeItem('fly_pending_booking_' + flightId);
     }
   } catch (_) {}

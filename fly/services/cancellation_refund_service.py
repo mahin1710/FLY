@@ -1449,6 +1449,34 @@ def get_refund_tracking(ref_or_booking: str, user: dict) -> tuple:
         ] if row["quote_id"] else []
 
         st = row["status"]
+        status_label_map = {
+            "NOT_REQUESTED": "Not Requested",
+            "REQUESTED": "Requested",
+            "APPROVAL_PENDING": "Under Review",
+            "SUBMITTED_TO_SUPPLIER": "Under Review",
+            "SUPPLIER_MANUAL_REVIEW": "Under Review",
+            "SUPPLIER_APPROVED": "Approved",
+            "GATEWAY_REFUND_PENDING": "Processing",
+            "GATEWAY_PROCESSING": "Processing",
+            "PARTIALLY_REFUNDED": "Successful",
+            "REFUNDED": "Successful",
+            "FAILED": "Failed",
+            "REJECTED": "Rejected",
+            "NOT_ELIGIBLE": "Rejected",
+            "RECONCILIATION_REQUIRED": "Manual Review Required",
+        }
+        status_label = status_label_map.get(st, str(st).replace("_", " ").title())
+        if st in ("FAILED", "RECONCILIATION_REQUIRED"):
+            customer_notice = "Your refund could not be completed automatically. Our support team will review the transaction."
+        elif st in ("REFUNDED", "PARTIALLY_REFUNDED"):
+            customer_notice = "Your refund has been completed to your original payment method."
+        elif st in ("REJECTED", "NOT_ELIGIBLE"):
+            customer_notice = row["failure_reason"] or "This booking is not eligible for a cash refund under the applicable fare policy."
+        else:
+            customer_notice = "Your refund request has been received. We will update you when the refund is processed."
+
+        orig_minor = quote["original_paid_minor"] if quote else to_minor(row["original_booking_amount"] or 0)
+        charges_minor = max(0, int(orig_minor) - int(row["approved_amount_minor"] or 0))
         sup_submitted = bool(hist) or row["cancellation_status"] in ("CANCELLED_BY_SUPPLIER", "MANUAL_REVIEW")
         sup_confirmed = row["cancellation_status"] == "CANCELLED_BY_SUPPLIER"
         gw_sent = st in ("GATEWAY_REFUND_PENDING", "GATEWAY_PROCESSING", "PARTIALLY_REFUNDED", "REFUNDED", "RECONCILIATION_REQUIRED")
@@ -1475,13 +1503,16 @@ def get_refund_tracking(ref_or_booking: str, user: dict) -> tuple:
             "pnrCode": row["pnr_code"],
             "airlineName": row["airlineName"],
             "airlineIATA": row["airlineIATA"],
-            "originalPaidBDT": from_minor(quote["original_paid_minor"]) if quote else float(row["original_booking_amount"] or 0),
+            "originalPaidBDT": from_minor(orig_minor),
+            "cancellationChargesBDT": from_minor(charges_minor),
             "amountBDT": from_minor(row["approved_amount_minor"]),
             "settledAmountBDT": from_minor(row["settled_amount_minor"]),
             "currency": row["currency"],
             "paymentMethod": row["payment_method"],
             "refundDestination": row["refund_destination"],
             "status": row["status"],
+            "statusLabel": status_label,
+            "customerNotice": customer_notice,
             "providerRef": row["provider_ref"],
             "supplierRef": row["supplier_ref"],
             "failureReason": row["failure_reason"],

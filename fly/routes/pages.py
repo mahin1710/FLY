@@ -93,6 +93,11 @@ def ticket_verify_page(token):
     return render_template("pages/ticket_verify.html", token=token)
 
 
+@pages_bp.route("/staff/scanner")
+def staff_scanner_page():
+    return render_template("pages/staff_scanner.html")
+
+
 @pages_bp.route("/cancel-booking/<booking_ref>")
 def cancel_booking_preview_page(booking_ref):
     return render_template("pages/refund_preview.html", booking_ref=booking_ref)

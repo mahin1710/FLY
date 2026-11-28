@@ -17,11 +17,8 @@ def _pdf_escape(text: str) -> str:
     return "".join(ch if 32 <= ord(ch) <= 126 else "?" for ch in s)
 
 
-def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
-    """
-    Generates an A4 %PDF-1.4 Electronic Ticket & Itinerary Receipt with an embedded,
-    camera-scannable high-resolution QR code (when the ticket is legitimately ISSUED).
-    """
+def _build_ticket_page_content(ticket: dict, verify_url: str = None):
+    """Builds the PDF content stream bytes and optional RGB QR image tuple for a single ticket page."""
     is_issued = str(ticket.get("issuanceState") or ticket.get("ticketStatus") or ticket.get("status") or "").upper() in ("ISSUED", "PARTIALLY_USED")
     is_test = bool(ticket.get("isTestTicket", True))
 
@@ -31,8 +28,8 @@ def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
             "dest_iata": ticket.get("arrIATA"),
             "dep_datetime": ticket.get("depDateTime"),
             "arr_datetime": ticket.get("arrDateTime"),
-            "seat_code": ticket.get("seatNumbers"),
-            "cabin_class": ticket.get("seatClass"),
+            "seat_code": ticket.get("seatCodes") or ticket.get("seatNumbers"),
+            "cabin_class": ticket.get("cabinClass") or ticket.get("seatClass"),
             "coupon_status": ticket.get("ticketStatus") or "ISSUED",
         }
     ]
@@ -60,14 +57,14 @@ def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
         f"BT /F1 10 Tf 50 560 Td (Carrier: {_pdf_escape(ticket.get('airlineName'))} ({_pdf_escape(ticket.get('airlineIATA'))})   Flight: {_pdf_escape(ticket.get('flightNumber'))}) Tj ET",
         f"BT /F1 10 Tf 50 544 Td (Route: {_pdf_escape(ticket.get('depCity'))} ({_pdf_escape(ticket.get('depIATA'))}) -> {_pdf_escape(ticket.get('arrCity'))} ({_pdf_escape(ticket.get('arrIATA'))})) Tj ET",
         f"BT /F1 10 Tf 50 528 Td (Departure: {_pdf_escape(ticket.get('depDateTime'))}   |   Arrival: {_pdf_escape(ticket.get('arrDateTime'))}) Tj ET",
-        f"BT /F1 10 Tf 50 512 Td (Cabin: {_pdf_escape(ticket.get('seatClass'))}   |   Seat(s): {_pdf_escape(ticket.get('seatNumbers'))}   |   Aircraft: {_pdf_escape(ticket.get('aircraft'))}) Tj ET",
+        f"BT /F1 10 Tf 50 512 Td (Cabin: {_pdf_escape(ticket.get('cabinClass') or ticket.get('seatClass'))}   |   Seat(s): {_pdf_escape(ticket.get('seatCodes') or ticket.get('seatNumbers'))}   |   Aircraft: {_pdf_escape(ticket.get('aircraft'))}) Tj ET",
     ]
 
     y = 492
     for idx, seg in enumerate(segments[:4], start=1):
         seg_line = (
             f"Seg {idx}: {seg.get('origin_iata')} -> {seg.get('dest_iata')} | "
-            f"{seg.get('dep_datetime')} | Seat {seg.get('seat_code') or ticket.get('seatNumbers') or '--'} | "
+            f"{seg.get('dep_datetime')} | Seat {seg.get('seat_code') or ticket.get('seatCodes') or ticket.get('seatNumbers') or '--'} | "
             f"Coupon: {seg.get('coupon_status') or 'OPEN'}"
         )
         content_cmds.append(f"BT /F1 9 Tf 50 {y} Td ({_pdf_escape(seg_line)}) Tj ET")
@@ -89,7 +86,6 @@ def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
         qr_img = generate_qr_rgb_image(verify_url, box_pixels=8)
         img_w, img_h = qr_img.size
         compressed_rgb = zlib.compress(qr_img.tobytes(), level=6)
-        # QR frame on bottom-right, clear instructions on left
         content_cmds.extend([
             "0.96 0.98 1.0 rg 48 156 500 162 re f",
             "0.78 0.84 0.91 RG 1 w 48 156 500 162 re S",
@@ -100,7 +96,6 @@ def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
             f"BT /F1 8 Tf 64 234 Td (Verification URL: {_pdf_escape(verify_url)}) Tj ET",
             "BT /F1 8 Tf 64 214 Td (Notice: E-Ticket verification does not check you in for your flight.) Tj ET",
             "BT /F1 8 Tf 64 200 Td (Present this receipt and government photo ID at the airline airport counter.) Tj ET",
-            # Draw high-res QR image at (398, 172), 132x132 pt
             "q 132 0 0 132 398 172 cm /Im1 Do Q",
         ])
     else:
@@ -112,40 +107,58 @@ def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
     content_cmds.append(
         f"BT /F1 8 Tf 50 112 Td (Official Support: {_pdf_escape(Config.SUPPORT_PHONE)} | {_pdf_escape(Config.SUPPORT_EMAIL)} | FLY Ticketing Platform) Tj ET"
     )
-
     stream = "\n".join(content_cmds).encode("latin-1", errors="replace")
+    return stream, (img_w, img_h, compressed_rgb) if has_qr_img else None
 
+
+def _assemble_pdf(page_specs: list) -> bytes:
+    """Assembles a multi-page %PDF-1.4 document from [(content_stream_bytes, qr_tuple_or_None), ...]."""
     objs = []
+    # Obj 1: Catalog, Obj 2: Pages, Obj 3: Helvetica, Obj 4: Helvetica-Bold
     objs.append(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
-    objs.append(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
-    if has_qr_img:
+    objs.append(None)  # placeholder for /Pages
+    objs.append(b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+    objs.append(b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n")
+
+    next_id = 5
+    page_ids = []
+    for stream, qr_info in page_specs:
+        page_id = next_id
+        content_id = next_id + 1
+        next_id += 2
+        img_id = None
+        if qr_info:
+            img_id = next_id
+            next_id += 1
+            xobj = f" /XObject << /Im1 {img_id} 0 R >>"
+        else:
+            xobj = ""
+
+        page_ids.append(page_id)
         objs.append(
-            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-            b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Im1 7 0 R >> >> "
-            b"/Contents 6 0 R >>\nendobj\n"
+            f"{page_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xobj} >> "
+            f"/Contents {content_id} 0 R >>\nendobj\n".encode("ascii")
         )
-    else:
         objs.append(
-            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-            b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n"
-        )
-    objs.append(b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
-    objs.append(b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n")
-    objs.append(
-        f"6 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
-        + stream
-        + b"\nendstream\nendobj\n"
-    )
-    if has_qr_img:
-        objs.append(
-            (
-                f"7 0 obj\n<< /Type /XObject /Subtype /Image /Width {img_w} /Height {img_h} "
-                f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
-                f"/Length {len(compressed_rgb)} >>\nstream\n"
-            ).encode("ascii")
-            + compressed_rgb
+            f"{content_id} 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
+            + stream
             + b"\nendstream\nendobj\n"
         )
+        if qr_info:
+            img_w, img_h, compressed_rgb = qr_info
+            objs.append(
+                (
+                    f"{img_id} 0 obj\n<< /Type /XObject /Subtype /Image /Width {img_w} /Height {img_h} "
+                    f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
+                    f"/Length {len(compressed_rgb)} >>\nstream\n"
+                ).encode("ascii")
+                + compressed_rgb
+                + b"\nendstream\nendobj\n"
+            )
+
+    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objs[1] = f"2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {len(page_ids)} >>\nendobj\n".encode("ascii")
 
     header = b"%PDF-1.4\n"
     body = bytearray()
@@ -165,3 +178,36 @@ def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
     ).encode("ascii")
 
     return header + bytes(body) + b"".join(xref) + trailer
+
+
+def build_ticket_pdf(ticket: dict, verify_url: str = None) -> bytes:
+    """
+    Generates an A4 %PDF-1.4 Electronic Ticket & Itinerary Receipt with an embedded,
+    camera-scannable high-resolution QR code (when the ticket is legitimately ISSUED).
+    """
+    page = _build_ticket_page_content(ticket, verify_url=verify_url)
+    return _assemble_pdf([page])
+
+
+def build_all_tickets_pdf(ticket_bundle: dict) -> bytes:
+    """Generates a multi-page A4 %PDF-1.4 containing every passenger e-ticket for a booking."""
+    items = ticket_bundle.get("tickets") or []
+    if len(items) <= 1:
+        return build_ticket_pdf(ticket_bundle, verify_url=ticket_bundle.get("verifyUrl"))
+
+    pages = []
+    for item in items:
+        merged = dict(ticket_bundle)
+        merged.update({
+            "ticketNumber": item.get("ticketNumber") or ticket_bundle.get("ticketNumber"),
+            "passengerName": item.get("passengerName") or ticket_bundle.get("passengerName"),
+            "seatCodes": item.get("seatCodes") or ticket_bundle.get("seatNumbers"),
+            "cabinClass": item.get("cabinClass") or ticket_bundle.get("seatClass"),
+            "baggageAllowance": item.get("baggageAllowance") or ticket_bundle.get("baggageAllowance"),
+            "ticketStatus": item.get("ticketStatus") or ticket_bundle.get("ticketStatus"),
+            "issuanceState": item.get("issuanceState") or ticket_bundle.get("issuanceState"),
+            "segments": item.get("segments") or ticket_bundle.get("segments"),
+            "issuedAt": item.get("issuedAt") or ticket_bundle.get("issuedAt"),
+        })
+        pages.append(_build_ticket_page_content(merged, verify_url=item.get("verifyUrl")))
+    return _assemble_pdf(pages)

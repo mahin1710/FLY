@@ -76,9 +76,15 @@
 
       let actions = '';
       if (st === 'CONFIRMED' || st === 'PARTIALLY_CANCELLED') {
-        actions += `<a href="/ticket/${encodeURIComponent(pnr)}" class="fly-btn fly-btn-primary">E-Ticket &amp; QR</a>`;
-        actions += `<a href="/api/tickets/${encodeURIComponent(pnr)}/pdf" class="fly-btn fly-btn-outline">Download PDF</a>`;
-        actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel &amp; Refund Quote</a>`;
+        actions += `<a href="/ticket/${encodeURIComponent(pnr)}" class="fly-btn fly-btn-primary">View E-Ticket</a>`;
+        actions += `<button type="button" class="fly-btn fly-btn-outline" data-show-qr="${esc(pnr)}">Show QR Code</button>`;
+        actions += `<a href="/api/tickets/${encodeURIComponent(pnr)}/pdf" class="fly-btn fly-btn-outline">Download PDF Ticket</a>`;
+        actions += `<a href="/ticket/${encodeURIComponent(pnr)}?print=1" target="_blank" rel="noopener" class="fly-btn fly-btn-outline">Print Ticket</a>`;
+        if (Number(b.ticketCount || 1) > 1) {
+          actions += `<a href="/api/tickets/${encodeURIComponent(pnr)}/pdf?all=1" class="fly-btn fly-btn-outline">Download All Tickets</a>`;
+        }
+        actions += `<a href="/booking/status/${encodeURIComponent(ref)}" class="fly-btn fly-btn-outline">View Booking Details</a>`;
+        actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel Booking</a>`;
       } else if (st === 'TICKETING_PENDING') {
         actions += `<a href="/booking/status/${encodeURIComponent(ref)}" class="fly-btn fly-btn-outline">Ticketing Pending</a>`;
         actions += `<a href="/cancel-booking/${encodeURIComponent(ref)}" class="fly-btn fly-btn-danger">Cancel Before Issuance</a>`;
@@ -130,6 +136,41 @@
           showAlert(err.message || 'Cancellation failed.', true);
         }
       });
+    });
+
+    listEl.querySelectorAll('[data-show-qr]').forEach(btn => {
+      btn.addEventListener('click', () => openQrModal(btn.getAttribute('data-show-qr')));
+    });
+  }
+
+  async function openQrModal(pnrKey) {
+    const modal = document.getElementById('qrQuickModal');
+    const body = document.getElementById('qrModalBody');
+    if (!modal || !body) return;
+    modal.classList.remove('is-hidden');
+    body.innerHTML = '<div style="padding:20px;color:var(--text-muted);">Loading QR ticket from server...</div>';
+    try {
+      const data = await window.FlyApi.get('/api/reservations/ticket/' + encodeURIComponent(pnrKey));
+      const tickets = data.tickets || [data];
+      body.innerHTML = tickets.map((tk, idx) => `
+        <div style="${idx > 0 ? 'margin-top:16px;padding-top:16px;border-top:1px solid var(--border-subtle);' : ''}">
+          <div style="font-weight:700;">${esc(tk.passengerName || data.passengerName)}</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);font-family:var(--font-mono);margin-bottom:8px;">
+            Ticket: ${esc(tk.ticketNumber)} &bull; PNR: ${esc(data.pnrCode)} &bull; Seat: ${esc(tk.seatCodes || data.seatNumbers)}
+          </div>
+          ${tk.qrSvg ? `<div style="display:inline-block;padding:10px;background:#fff;border:1px solid var(--border-subtle);border-radius:10px;">${tk.qrSvg}</div>` : `<div class="fly-alert fly-alert-danger">QR unavailable (${esc(tk.issuanceState || tk.ticketStatus)})</div>`}
+          ${tk.verifyUrl ? `<div style="margin-top:8px;font-size:0.72rem;word-break:break-all;font-family:var(--font-mono);color:var(--text-muted);">${esc(tk.verifyUrl)}</div>` : ''}
+        </div>
+      `).join('');
+    } catch (err) {
+      body.innerHTML = `<div class="fly-alert fly-alert-danger">${esc(err.message || 'Failed to load QR code.')}</div>`;
+    }
+  }
+
+  const closeQrBtn = document.getElementById('btnCloseQrModal');
+  if (closeQrBtn) {
+    closeQrBtn.addEventListener('click', () => {
+      document.getElementById('qrQuickModal').classList.add('is-hidden');
     });
   }
 

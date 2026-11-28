@@ -111,6 +111,8 @@ class SearchExpansionAndControlsTests(unittest.TestCase):
     def test_05_booking_travellers_selection_and_fare_revalidation(self):
         _, _, seat_html = fetch("GET", "/flights/976/seats")
         self.assertIn("Select Travellers", seat_html)
+        self.assertNotIn('id="seatCabinSelect"', seat_html)
+        self.assertNotIn("Cabin Class", seat_html)
         self.assertIn('id="btnPlusAdults"', seat_html)
         self.assertIn('id="btnPlusChildren"', seat_html)
         self.assertIn('id="btnPlusInfants"', seat_html)

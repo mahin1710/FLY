@@ -8,7 +8,7 @@ from flask import Blueprint, request, jsonify, Response
 from config import Config
 import database
 from fly.middleware.auth import check_rate_limit, get_current_user, require_auth, require_roles, verify_booking_access
-from fly.services.pdf_service import build_ticket_pdf
+from fly.services.pdf_service import build_ticket_pdf, build_all_tickets_pdf
 from fly.services import qr_service, cancellation_refund_service
 
 bookings_bp = Blueprint("bookings", __name__)
@@ -700,6 +700,7 @@ def api_my_reservations():
                da.name as depAirportName, da.IATA as depIATA, da.city as depCity, da.country as depCountry,
                aa.name as arrAirportName, aa.IATA as arrIATA, aa.city as arrCity, aa.country as arrCountry,
                (SELECT ticket_number FROM tickets t WHERE t.booking_reference = b.booking_reference ORDER BY t.id ASC LIMIT 1) as ticketNumber,
+               (SELECT COUNT(*) FROM tickets t WHERE t.booking_reference = b.booking_reference) as ticketCount,
                (SELECT COALESCE(t.issuance_state, t.status) FROM tickets t WHERE t.booking_reference = b.booking_reference ORDER BY t.id ASC LIMIT 1) as issuanceState,
                (SELECT r2.refund_ref FROM refunds r2 WHERE r2.booking_reference = b.booking_reference ORDER BY r2.id DESC LIMIT 1) as refundRef,
                (SELECT r2.status FROM refunds r2 WHERE r2.booking_reference = b.booking_reference ORDER BY r2.id DESC LIMIT 1) as detailedRefundStatus,
@@ -808,9 +809,15 @@ def api_download_ticket_pdf(pnr_or_ref):
     else:
         return jsonify({"error": "Authentication or valid verification token required."}), 401
 
-    pdf_bytes = build_ticket_pdf(ticket, verify_url=ticket.get("verifyUrl"))
-    suffix = ticket.get("ticketNumber") or ticket.get("pnrCode") or ticket["bookingReference"]
-    filename = f"FLY-ETicket-{suffix}.pdf"
+    download_all = str(request.args.get("all") or "").lower() in ("1", "true", "yes")
+    if download_all and not vtoken:
+        pdf_bytes = build_all_tickets_pdf(ticket)
+        suffix = ticket.get("pnrCode") or ticket["bookingReference"]
+        filename = f"FLY-AllTickets-{suffix}.pdf"
+    else:
+        pdf_bytes = build_ticket_pdf(ticket, verify_url=ticket.get("verifyUrl"))
+        suffix = ticket.get("ticketNumber") or ticket.get("pnrCode") or ticket["bookingReference"]
+        filename = f"FLY-ETicket-{suffix}.pdf"
     return Response(
         pdf_bytes,
         mimetype="application/pdf",
@@ -845,6 +852,15 @@ def api_verify_ticket_token(token):
     resp = jsonify(payload)
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return resp, status_code
+
+
+@bookings_bp.route("/api/staff/tickets/lookup", methods=["GET"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_staff_lookup_ticket():
+    staff = get_current_user()
+    query = (request.args.get("q") or request.args.get("ticketId") or request.args.get("bookingReference") or "").strip()
+    status_code, payload = qr_service.staff_lookup_ticket(query, staff)
+    return jsonify(payload), status_code
 
 
 @bookings_bp.route("/api/staff/tickets/verify/<string:token>/checkin", methods=["POST"])

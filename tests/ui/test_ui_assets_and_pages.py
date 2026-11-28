@@ -35,6 +35,7 @@ PAGES = [
     "/refunds/track",
     "/ticket/A7K9P2",
     "/ticket/verify/TEST",
+    "/staff/scanner",
 ]
 
 LEGACY_ASSETS = (

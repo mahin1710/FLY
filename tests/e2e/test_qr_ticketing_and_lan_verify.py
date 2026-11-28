@@ -184,6 +184,19 @@ class QrTicketingAndLanTests(unittest.TestCase):
             decoded_pdf_url = _decode_pdf_embedded_qr(pdf_bytes)
             self.assertEqual(decoded_pdf_url, vurl1)
 
+            # Combined multi-passenger PDF (?all=1) generates multi-page PDF (/Count 2)
+            st_allpdf, _, all_pdf = req("GET", f"/api/tickets/{ref}/pdf?all=1", token=self.tok_user)
+            self.assertEqual(st_allpdf, 200)
+            self.assertTrue(all_pdf.startswith(b"%PDF-1.4"))
+            self.assertIn(b"/Count 2", all_pdf)
+
+            # Authorized staff lookup by Ticket Number & Booking Reference + isolation check
+            self.assertEqual(req("GET", f"/api/staff/tickets/lookup?q={tickets[0]['ticketNumber']}", token=self.tok_user)[0], 403)
+            self.assertEqual(req("GET", f"/api/staff/tickets/lookup?q={tickets[0]['ticketNumber']}", token=self.tok_bs)[0], 403)
+            st_lu, _, lu_res = req("GET", f"/api/staff/tickets/lookup?q={ref}", token=self.tok_sa)
+            self.assertEqual(st_lu, 200)
+            self.assertEqual(lu_res["count"], 2)
+
             # Access verification API via actual LAN base URL configured for mobile phones!
             lan_base = Config.get_qr_verify_base_url()
             try:

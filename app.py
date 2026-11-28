@@ -100,11 +100,23 @@ def _start_lock_expiry_scheduler():
 
 if __name__ == "__main__":
     _start_lock_expiry_scheduler()
+    ssl_ctx = None
+    if Config.ENABLE_DEV_HTTPS:
+        if Config.SSL_CERT_FILE and Config.SSL_KEY_FILE:
+            ssl_ctx = (Config.SSL_CERT_FILE, Config.SSL_KEY_FILE)
+        else:
+            try:
+                import cryptography  # noqa: F401
+                ssl_ctx = "adhoc"
+            except ImportError:
+                print("  [WARN] ENABLE_DEV_HTTPS requested but 'cryptography' is not installed; falling back to HTTP.")
+
+    proto = "https" if ssl_ctx else "http"
     print("========================================================")
     print("  FLY Flight Booking & Ticket Management System")
     print("  Author: mahin1710")
-    print(f"  Server running on http://{Config.HOST}:{Config.PORT}")
-    print(f"  Local URL: http://localhost:{Config.PORT}")
+    print(f"  Server running on {proto}://{Config.HOST}:{Config.PORT}")
+    print(f"  Local URL: {proto}://localhost:{Config.PORT}")
     print(f"  QR Verify Base URL ({Config.ENV}): {Config.get_qr_verify_base_url()}")
     print("========================================================")
-    app.run(host=Config.HOST, port=Config.PORT, debug=Config.DEBUG, threaded=True)
+    app.run(host=Config.HOST, port=Config.PORT, debug=Config.DEBUG, threaded=True, ssl_context=ssl_ctx)

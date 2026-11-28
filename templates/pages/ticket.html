@@ -25,6 +25,7 @@
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
       <button type="button" id="btnPrintTicket" class="fly-btn fly-btn-outline">Print E-Ticket</button>
       <a id="btnDownloadPdf" href="/api/tickets/{{ pnr }}/pdf" class="fly-btn fly-btn-primary">Download PDF</a>
+      <a id="btnDownloadAllPdf" href="/api/tickets/{{ pnr }}/pdf?all=1" class="fly-btn fly-btn-outline is-hidden">Download All Tickets</a>
       <a id="btnActionRefund" href="/my-bookings" class="fly-btn fly-btn-outline">Manage / Cancel</a>
       <a href="/my-bookings" class="fly-btn fly-btn-outline">My Bookings</a>
     </div>
@@ -89,6 +90,10 @@
           <div>
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Booking Reference</div>
             <strong id="tBookingRef" style="font-family: var(--font-mono);">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Ticket Issue Date (UTC)</div>
+            <strong id="tIssuedAt">--</strong>
           </div>
           <div>
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Paid</div>
@@ -171,6 +176,7 @@
     document.getElementById('tSeats').textContent = `${item.cabinClass || t.seatClass || 'Economy'} • ${item.seatCodes || t.seatNumbers || '--'}`;
     document.getElementById('tBaggage').textContent = item.baggageAllowance || t.baggageAllowance || '23 kg Checked';
     document.getElementById('tBookingRef').textContent = t.bookingReference || '--';
+    document.getElementById('tIssuedAt').textContent = item.issuedAt || t.issuedAt || 'Pending';
     document.getElementById('tTotalPaid').textContent = window.FlyApi.formatBDT(t.totalAmount || 0);
 
     const segs = item.segments || t.segments || [];
@@ -221,6 +227,11 @@
     baseData = await window.FlyApi.get('/api/reservations/ticket/' + encodeURIComponent(pnr));
     const list = baseData.tickets || [];
     if (list.length > 1) {
+      const dlAllBtn = document.getElementById('btnDownloadAllPdf');
+      if (dlAllBtn) {
+        dlAllBtn.href = `/api/tickets/${encodeURIComponent(baseData.pnrCode || baseData.bookingReference)}/pdf?all=1`;
+        dlAllBtn.classList.remove('is-hidden');
+      }
       const wrap = document.getElementById('multiTicketSelectorWrap');
       const tabs = document.getElementById('multiTicketTabs');
       wrap.classList.remove('is-hidden');
@@ -237,6 +248,9 @@
       });
     }
     renderSelectedTicket(list[0]);
+    if (new URLSearchParams(window.location.search).get('print') === '1') {
+      setTimeout(() => window.print(), 350);
+    }
   } catch (err) {
     showErr(err.message || 'Could not load ticket details.');
   }

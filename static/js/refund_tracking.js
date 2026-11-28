@@ -32,16 +32,17 @@
       bodyEl.classList.remove('is-hidden');
       document.getElementById('rtRef').textContent = r.refundRef;
       const badge = document.getElementById('rtStatusBadge');
-      badge.textContent = r.status;
+      badge.textContent = r.statusLabel ? `${r.statusLabel} (${r.status})` : r.status;
       badge.className = 'fly-badge ' + (
-        r.status === 'REFUNDED' ? 'fly-badge-success' :
-        (r.status === 'FAILED' || r.status === 'NOT_ELIGIBLE' ? 'fly-badge-danger' : 'fly-badge-warning')
+        r.status === 'REFUNDED' || r.status === 'PARTIALLY_REFUNDED' ? 'fly-badge-success' :
+        (r.status === 'FAILED' || r.status === 'NOT_ELIGIBLE' || r.status === 'REJECTED' ? 'fly-badge-danger' : 'fly-badge-warning')
       );
 
       document.getElementById('rtSummaryGrid').innerHTML = `
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">CANCELLATION REF</span><strong style="font-family:var(--font-mono);">${esc(r.cancellationRef || '--')}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">BOOKING REF / PNR</span><strong>${esc(r.bookingReference)} (${esc(r.pnrCode || '--')})</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">ORIGINAL PAID</span><strong>${esc(r.currency)} ${Number(r.originalPaidBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+        <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">CANCELLATION CHARGES</span><strong>${esc(r.currency)} ${Number(r.cancellationChargesBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">ELIGIBLE REFUND</span><strong style="color:var(--accent-primary);">${esc(r.currency)} ${Number(r.amountBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">ORIGINAL METHOD</span><strong>${esc(r.paymentMethod)}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">DESTINATION</span><strong>${esc(r.refundDestination)}</strong></div>
@@ -49,7 +50,10 @@
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">LAST UPDATE (UTC)</span><strong>${esc(r.updatedAt)}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">SUPPLIER / GATEWAY REF</span><strong style="font-family:var(--font-mono);">${esc(r.supplierRef || 'N/A')} / ${esc(r.providerRef || 'Pending')}</strong></div>
       `;
-      document.getElementById('rtWindowNotice').textContent = r.estimatedWindow;
+      document.getElementById('rtWindowNotice').innerHTML = `
+        <strong>${esc(r.customerNotice || '')}</strong>
+        <div style="margin-top:4px;color:var(--text-muted);">Estimated Timeline: ${esc(r.estimatedWindow)}</div>
+      `;
 
       const notifHtml = (r.notifications || []).map(n => `
         <div style="padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;font-size:0.82rem;">

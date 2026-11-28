@@ -55,3 +55,9 @@ QR Verify Base URL (development): http://192.168.1.119:5000
 5. Verify the mobile browser loads **VALID — TICKET ISSUED** (marked `TEST FIXTURE TICKET` in development) with masked passenger details.
 6. If the computer server is stopped or the phone leaves the Wi-Fi, reloading shows:
    *"FLY verification server is currently unreachable. Please connect to the same network and try again."*
+
+## 7. In-Browser Mobile Staff QR Scanner (`/staff/scanner`) & HTTPS Note
+- Modern mobile browsers restrict `navigator.mediaDevices.getUserMedia` camera permissions to **HTTPS** origins (or `localhost` on the host machine). An ordinary `http://192.168.x.x:5000` URL does **not** grant in-browser camera access on most mobile phones.
+- Two supported ways to use Staff Check-In on mobile:
+  1. **Phone Camera App + Verify Page (Works on HTTP LAN):** Scan the QR with your phone's native Camera app -> tap the `http://<LAN_IP>:5000/ticket/verify/<TOKEN>` link -> log in as staff on that device and click **Confirm FLY Check-In**.
+  2. **In-Browser Camera Scanner (`/staff/scanner`) via Local HTTPS:** Set `ENABLE_DEV_HTTPS=true` (requires Python `cryptography` for Werkzeug ad-hoc certs, or provide `SSL_CERT_FILE` and `SSL_KEY_FILE`), restart `python app.py`, accept the self-signed certificate warning on the phone, and open `https://<LAN_IP>:5000/staff/scanner`. If camera permission is unavailable or denied, staff can still verify and check in using the **Manual Ticket ID / Booking Reference Lookup** panel on `/staff/scanner`.

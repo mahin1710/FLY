@@ -707,3 +707,106 @@ def staff_void_ticket(raw_token: str, staff_user: dict, reason: str = "Voided by
         return 500, {"error": str(exc)}
     finally:
         conn.close()
+
+
+def staff_lookup_ticket(query: str, staff_user: dict) -> tuple:
+    """
+    Authorized staff ticket lookup by Ticket ID/Number, Booking Reference, PNR, or raw QR token.
+    Enforces AIRLINE_ADMIN tenant isolation and returns sanitized verification metadata.
+    """
+    if not staff_user or str(staff_user.get("role") or "").upper() not in ("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN"):
+        return 403, {"error": "Forbidden: Authorized FLY staff credentials required.", "code": "FORBIDDEN"}
+
+    q = (query or "").strip()
+    if not q:
+        return 400, {"error": "Enter a Ticket ID, Booking Reference, PNR, or QR token.", "code": "MISSING_QUERY"}
+
+    # Support full verification URL pasted directly
+    if "/ticket/verify/" in q:
+        q = q.split("/ticket/verify/")[-1].split("?")[0].strip()
+
+    tok_hash = hash_token(q)
+    conn = database.get_db()
+    try:
+        rows = conn.execute(
+            """
+            SELECT t.*, b.status as bookingStatus, b.pnr_code as bookingPnr,
+                   f.flight_number, f.dep_datetime, f.arr_datetime,
+                   al.name as airlineName, al.IATA as airlineIATA,
+                   da.IATA as depIATA, da.city as depCity,
+                   aa.IATA as arrIATA, aa.city as arrCity
+            FROM tickets t
+            JOIN bookings b ON t.booking_reference = b.booking_reference
+            JOIN flights f ON t.id_flight = f.id
+            JOIN airLines al ON t.id_airline = al.id
+            JOIN airports da ON f.dep_airport = da.id
+            JOIN airports aa ON f.arr_airport = aa.id
+            LEFT JOIN ticket_qr_tokens qt ON qt.ticket_id = t.id AND qt.token_hash = ?
+            WHERE UPPER(t.ticket_number) = UPPER(?)
+               OR UPPER(t.booking_reference) = UPPER(?)
+               OR UPPER(b.pnr_code) = UPPER(?)
+               OR (CAST(t.id AS TEXT) = ?)
+               OR qt.id IS NOT NULL
+            ORDER BY t.passenger_index ASC, t.id ASC
+            """,
+            (tok_hash, q, q, q, q),
+        ).fetchall()
+
+        if not rows:
+            return 404, {"error": f"No ticket found matching '{q}'.", "code": "NOT_FOUND"}
+
+        role = str(staff_user.get("role") or "").upper()
+        if role == "AIRLINE_ADMIN":
+            rows = [r for r in rows if int(r["id_airline"]) == int(staff_user.get("airlineId") or -1)]
+            if not rows:
+                return 403, {"error": "Forbidden: Ticket belongs to a different airline.", "code": "FORBIDDEN"}
+
+        results = []
+        for r in rows:
+            raw_tok, verify_url = resolve_raw_token_for_ticket(conn.cursor(), r)
+            i_state = str(r["issuance_state"] or r["status"] or "ISSUED").upper()
+            b_status = str(r["bookingStatus"] or "").upper()
+            ci_status = str(r["checkin_status"] or "NOT_CHECKED_IN").upper()
+
+            if b_status == "REFUNDED" or i_state == "REFUNDED":
+                verdict = "REFUNDED"
+            elif b_status == "CANCELLED" or r["status"] == "CANCELLED" or i_state == "CANCELLED":
+                verdict = "CANCELLED"
+            elif i_state in ("TICKETING_PENDING", "AWAITING_ISSUANCE", "PENDING") or b_status in ("PENDING_PAYMENT", "TICKETING_PENDING"):
+                verdict = "PAYMENT_PENDING"
+            elif ci_status == "FLY_CHECKED_IN" or i_state == "USED":
+                verdict = "USED"
+            elif r["status"] == "ISSUED" and i_state in ("ISSUED", "PARTIALLY_USED") and raw_tok:
+                verdict = "VALID_ISSUED"
+            else:
+                verdict = "INVALID"
+
+            results.append({
+                "ticketId": r["id"],
+                "ticketNumber": r["ticket_number"],
+                "bookingReference": r["booking_reference"],
+                "pnrCode": r["bookingPnr"] or r["pnr_code"],
+                "passengerName": r["passenger_name"],
+                "airlineName": r["airlineName"],
+                "airlineIATA": r["airlineIATA"],
+                "flightNumber": r["flight_number"] or f"{r['airlineIATA']}-{100 + (int(r['id_flight']) % 900)}",
+                "depIATA": r["depIATA"],
+                "depCity": r["depCity"],
+                "arrIATA": r["arrIATA"],
+                "arrCity": r["arrCity"],
+                "departureDateTime": r["dep_datetime"],
+                "seatCodes": r["seat_codes"],
+                "cabinClass": r["cabin_class"],
+                "bookingStatus": b_status,
+                "paymentStatus": "PAID" if b_status in ("CONFIRMED", "TICKETING_PENDING", "PARTIALLY_CANCELLED") else b_status,
+                "ticketStatus": r["status"],
+                "issuanceState": i_state,
+                "checkinStatus": ci_status,
+                "checkedInAt": r["checked_in_at"],
+                "verdict": verdict,
+                "verificationToken": raw_tok,
+                "verifyUrl": verify_url,
+            })
+        return 200, {"count": len(results), "tickets": results}
+    finally:
+        conn.close()

@@ -14,11 +14,14 @@
 <div class="fly-container fly-page-section" id="verifyApp" data-token="{{ token }}">
   <div class="fly-card" style="max-width: 680px; margin: 16px auto; padding: 24px;">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-      <div>
-        <div style="font-size: 0.74rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;">
-          FLY Cryptographic Verification
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <img src="/images/fly_icon.svg" alt="FLY Logo" width="32" height="32" style="border-radius: 6px;">
+        <div>
+          <div style="font-size: 0.74rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;">
+            FLY Cryptographic Verification
+          </div>
+          <h1 style="margin: 4px 0 0; font-size: 1.35rem;" id="vHeadline">Verifying Ticket...</h1>
         </div>
-        <h1 style="margin: 4px 0 0; font-size: 1.35rem;" id="vHeadline">Verifying Ticket...</h1>
       </div>
       <span id="vBadge" class="fly-badge">Checking Server...</span>
     </div>
@@ -62,14 +65,24 @@
   const staffResult = document.getElementById('vStaffResult');
   const esc = s => window.FlyApi ? window.FlyApi.escapeHtml(s) : String(s || '');
 
-  function setVerdictStyle(verdict) {
+  function formatBadgeLabel(verdict, checkinStatus) {
     const v = String(verdict || '').toUpperCase();
-    if (v === 'VALID_ISSUED' || v === 'PARTIALLY_USED') {
+    const ci = String(checkinStatus || '').toUpperCase();
+    if (v === 'USED' || ci === 'FLY_CHECKED_IN') return { text: 'ALREADY CHECKED IN', kind: 'warning' };
+    if (v === 'VALID_ISSUED' || v === 'PARTIALLY_USED') return { text: 'VALID TICKET', kind: 'success' };
+    if (v === 'CANCELLED') return { text: 'CANCELLED', kind: 'danger' };
+    if (v === 'REFUNDED') return { text: 'REFUNDED', kind: 'danger' };
+    if (v.includes('PENDING') || v === 'AWAITING_ISSUANCE' || v === 'UNDER_REVIEW') return { text: 'PAYMENT PENDING', kind: 'warning' };
+    return { text: 'INVALID TICKET', kind: 'danger' };
+  }
+
+  function setVerdictStyle(kind) {
+    if (kind === 'success') {
       badge.className = 'fly-badge fly-badge-success';
       banner.style.background = 'rgba(16, 185, 129, 0.12)';
       banner.style.borderColor = '#10b981';
       banner.style.color = '#065f46';
-    } else if (v.includes('PENDING') || v === 'AWAITING_ISSUANCE' || v === 'UNDER_REVIEW') {
+    } else if (kind === 'warning') {
       badge.className = 'fly-badge fly-badge-warning';
       banner.style.background = 'rgba(245, 158, 11, 0.14)';
       banner.style.borderColor = '#d97706';
@@ -92,9 +105,10 @@
       });
       const res = await resp.json();
       const verdict = String(res.verdict || (resp.ok ? 'VALID_ISSUED' : 'INVALID')).toUpperCase();
-      headlineEl.textContent = res.headline || 'INVALID TICKET';
-      badge.textContent = verdict.replace(/_/g, ' ');
-      setVerdictStyle(verdict);
+      const badgeInfo = formatBadgeLabel(verdict, res.checkinStatus);
+      headlineEl.textContent = res.headline || badgeInfo.text;
+      badge.textContent = badgeInfo.text;
+      setVerdictStyle(badgeInfo.kind);
 
       if (!res.bookingReference) {
         banner.textContent = res.reason || 'This ticket could not be verified against FLY issuance records.';
@@ -121,6 +135,7 @@
           <div><div style="font-size:0.74rem;color:var(--text-muted);">AIRLINE &amp; FLIGHT</div><strong>${esc(res.airlineName)} (${esc(res.flightNumber)})</strong></div>
           <div><div style="font-size:0.74rem;color:var(--text-muted);">ROUTE</div><strong>${esc(res.depCity)} (${esc(res.depIATA)}) ➔ ${esc(res.arrCity)} (${esc(res.arrIATA)})</strong></div>
           <div><div style="font-size:0.74rem;color:var(--text-muted);">DEPARTURE DATE</div><strong>${esc(res.departureDateTime)}</strong></div>
+          <div><div style="font-size:0.74rem;color:var(--text-muted);">SEAT NUMBER(S)</div><strong>${esc(res.seatCodes || 'Assigned')}</strong></div>
           <div><div style="font-size:0.74rem;color:var(--text-muted);">ISSUANCE STATUS</div><strong>${esc(res.issuanceStatus)}</strong></div>
           <div><div style="font-size:0.74rem;color:var(--text-muted);">E-TICKET NO.</div><strong style="font-family:var(--font-mono);">${esc(res.ticketNumber)}</strong></div>
           <div><div style="font-size:0.74rem;color:var(--text-muted);">VERIFIED AT (UTC)</div><strong>${esc(res.verifiedAt)}</strong></div>

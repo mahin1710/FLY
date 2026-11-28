@@ -330,6 +330,10 @@ class CancellationAndRefundSystemTests(unittest.TestCase):
             st_cng, cng = req("POST", "/api/cancellations/confirm", {"bookingReference": ref_ng, "quoteId": q_ng["quoteId"], "customerConfirmed": True, "gatewayScenario": "GATEWAY_FAIL"}, token=self.tok_m0)
             self.assertEqual(st_cng, 200)
             self.assertEqual(cng["refundStatus"], "FAILED")
+            st_trf, trf = req("GET", f"/api/refunds/track/{cng['refundRef']}", token=self.tok_m0)
+            self.assertEqual(st_trf, 200)
+            self.assertEqual(trf["statusLabel"], "Failed")
+            self.assertIn("could not be completed automatically", trf["customerNotice"])
         finally:
             req("POST", "/api/bookings/cancel", {"bookingReference": ref_ng, "reason": "Cleanup"}, token=self.tok_m0)
 
