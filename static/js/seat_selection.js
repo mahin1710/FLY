@@ -421,6 +421,8 @@
     document.getElementById('inspPaxType').textContent = assignedPax ? `${assignedPax.label} (${assignedPax.type})` : 'Passenger';
     document.getElementById('inspRatePct').textContent = `${ratePct}%`;
     document.getElementById('inspTicketFare').textContent = formatTaka(ticketFare);
+    const lapEl = document.getElementById('inspLapFee');
+    if (lapEl) lapEl.textContent = formatTaka(pf ? (pf.lapFee || 0) : 0);
     document.getElementById('inspSeatFee').textContent = formatTaka(seatFee);
     document.getElementById('inspSeatTotal').textContent = formatTaka(totalLine);
 
