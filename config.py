@@ -158,6 +158,37 @@ class Config:
     DATABASE_PATH = os.environ.get("DATABASE_PATH") or os.path.join(BASE_DIR, "database", "flight_booking.db")
     DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 
+    # Traveller Category & Seat Selection Pricing Policy (Decimal-Safe Backend Authority)
+    ADULT_FARE_RATE_PCT = int(os.environ.get("ADULT_FARE_RATE_PCT", 100))
+    CHILD_FARE_RATE_PCT = int(os.environ.get("CHILD_FARE_RATE_PCT", 75))
+    SEATED_INFANT_FARE_RATE_PCT = int(os.environ.get("SEATED_INFANT_FARE_RATE_PCT", 50))
+    LAP_INFANT_FARE_RATE_PCT = int(os.environ.get("LAP_INFANT_FARE_RATE_PCT", 10))
+    ALLOW_INFANTS_EXCEED_ADULTS = os.environ.get("ALLOW_INFANTS_EXCEED_ADULTS", "false").lower() in ("1", "true", "yes")
+    EXIT_ROW_SEAT_FEE_BDT = int(os.environ.get("EXIT_ROW_SEAT_FEE_BDT", 800))
+    VAT_RATE_PCT = int(os.environ.get("VAT_RATE_PCT", 15))
+    AIRPORT_TAX_PER_SEAT_BDT = int(os.environ.get("AIRPORT_TAX_PER_SEAT_BDT", 500))
+    AIRLINE_SURCHARGE_PER_SEAT_BDT = int(os.environ.get("AIRLINE_SURCHARGE_PER_SEAT_BDT", 300))
+
+    @classmethod
+    def get_traveller_fare_rules(cls) -> dict:
+        return {
+            "adult": {"label": "Adult", "ageRange": "12+ years", "minAge": 12, "maxAge": None, "ratePct": cls.ADULT_FARE_RATE_PCT},
+            "child": {"label": "Child", "ageRange": "2–11 years", "minAge": 2, "maxAge": 11, "ratePct": cls.CHILD_FARE_RATE_PCT},
+            "infant": {
+                "label": "Infant",
+                "ageRange": "Under 2 years",
+                "minAge": 0,
+                "maxAge": 1,
+                "seatedRatePct": cls.SEATED_INFANT_FARE_RATE_PCT,
+                "lapRatePct": cls.LAP_INFANT_FARE_RATE_PCT,
+            },
+            "allowInfantsExceedAdults": cls.ALLOW_INFANTS_EXCEED_ADULTS,
+            "exitRowSeatFeeBDT": cls.EXIT_ROW_SEAT_FEE_BDT,
+            "vatRatePct": cls.VAT_RATE_PCT,
+            "airportTaxPerSeatBDT": cls.AIRPORT_TAX_PER_SEAT_BDT,
+            "airlineSurchargePerSeatBDT": cls.AIRLINE_SURCHARGE_PER_SEAT_BDT,
+        }
+
     # Seat Locking & Concurrency Policy (Central Authority)
     SEAT_LOCK_MINUTES = int(os.environ.get("SEAT_LOCK_MINUTES", 15))
     SEAT_EXTENSION_MINUTES = int(os.environ.get("SEAT_EXTENSION_MINUTES", 2))
