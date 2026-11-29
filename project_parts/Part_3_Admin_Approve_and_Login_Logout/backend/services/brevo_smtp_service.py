@@ -110,8 +110,10 @@ def build_mime_message(
     msg_id = make_msgid(domain=domain)
 
     alt_part = MIMEMultipart("alternative")
-    alt_part.attach(MIMEText(text_body or "", "plain", "utf-8"))
-    alt_part.attach(MIMEText(html_body or "", "html", "utf-8"))
+    txt_str = text_body or ""
+    html_str = html_body or ""
+    alt_part.attach(MIMEText(txt_str, "plain", "us-ascii" if txt_str.isascii() else "utf-8"))
+    alt_part.attach(MIMEText(html_str, "html", "us-ascii" if html_str.isascii() else "utf-8"))
 
     if inline_atts:
         related_part = MIMEMultipart("related")
