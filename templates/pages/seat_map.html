@@ -152,11 +152,11 @@
             <thead>
               <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
                 <th style="padding: 4px 3px;">Passenger</th>
-                <th style="padding: 4px 3px;">Seat</th>
-                <th style="padding: 4px 3px;">Class</th>
-                <th style="padding: 4px 3px; text-align: right;">Base</th>
-                <th style="padding: 4px 3px; text-align: right;">Rate</th>
-                <th style="padding: 4px 3px; text-align: right;">Final</th>
+                <th style="padding: 4px 3px;">Type</th>
+                <th style="padding: 4px 3px;">Seat / Class</th>
+                <th style="padding: 4px 3px; text-align: right;">Ticket</th>
+                <th style="padding: 4px 3px; text-align: right;">Lap Fee</th>
+                <th style="padding: 4px 3px; text-align: right;">Amount</th>
               </tr>
             </thead>
             <tbody id="fareSummaryTableBody"></tbody>
@@ -165,7 +165,9 @@
         <div style="border-top: 1px dashed var(--border-subtle); padding-top: 8px; display: grid; gap: 5px;">
           <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Adult Total</span><strong id="fareAdultTotalVal">৳0</strong></div>
           <div style="display: flex; justify-content: space-between;" id="fareChildTotalRow"><span style="color: var(--text-muted);">Child Total</span><strong id="fareChildTotalVal">৳0</strong></div>
-          <div style="display: flex; justify-content: space-between;" id="fareInfantTotalRow"><span style="color: var(--text-muted);">Infant Total</span><strong id="fareInfantTotalVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;" id="fareInfantSeatTotalRow"><span style="color: var(--text-muted);">Infant Seat Fare (50%)</span><strong id="fareInfantSeatTotalVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;" id="fareLapFeeTotalRow"><span style="color: var(--text-muted);">Infant Lap Fee (10%)</span><strong id="fareLapFeeTotalVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between; display: none;" id="fareInfantTotalRow"><span style="color: var(--text-muted);">Infant Total</span><strong id="fareInfantTotalVal">৳0</strong></div>
           <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Ticket Subtotal (<span id="fareBaseLabelRef">Base</span>)</span><strong id="fareBaseVal">৳0</strong></div>
           <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Seat Selection Fees</span><strong id="fareSeatFeeVal">৳0</strong></div>
           <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Taxes &amp; Other Charges</span><strong id="fareTaxVal">৳0</strong></div>

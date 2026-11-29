@@ -137,7 +137,13 @@
 
       const fbPax = (b.fareBreakdown && Array.isArray(b.fareBreakdown.passengerFares)) ? b.fareBreakdown.passengerFares : [];
       const paxSummaryLine = fbPax.length
-        ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">` + fbPax.map(pf => `<span class="fly-badge">${esc(pf.label)}: ${esc(pf.seatCode)} (${pf.fareRatePct}% &bull; ৳${Math.round(Number(pf.finalFare || 0)).toLocaleString('en-US')})</span>`).join('') + `</div>`
+        ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">` + fbPax.map(pf => {
+            const isLap = (pf.passengerType === 'infant' && !pf.hasOwnSeat);
+            const tag = isLap
+              ? `Lap Infant – No Seat • Lap Fee ${pf.lapFeePct || 10}%`
+              : `${esc(pf.seatCode)} (${pf.fareRatePct}%${pf.passengerType === 'infant' ? ' • Lap ৳0' : ''})`;
+            return `<span class="fly-badge">${esc(pf.label)}: ${tag} &bull; ৳${Math.round(Number(pf.finalFare || 0)).toLocaleString('en-US')}</span>`;
+          }).join('') + `</div>`
         : '';
 
       return `

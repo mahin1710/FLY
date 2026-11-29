@@ -177,14 +177,22 @@ def send_booking_confirmation_email(
     fb = fare_breakdown or {}
     pax_lines = []
     for pf in fb.get("passengerFares") or []:
-        pax_lines.append(
-            f"- {pf.get('label', 'Passenger')} ({pf.get('passengerType', 'adult').title()}) | "
-            f"Seat: {pf.get('seatCode', '--')} ({pf.get('seatClass', 'Economy')}) | "
-            f"Base: BDT {int(round(float(pf.get('baseFare') or 0))):,} x {pf.get('fareRatePct', 100)}% = "
-            f"Ticket BDT {int(round(float(pf.get('ticketFare') or 0))):,}"
-            + (f" + Seat Fee BDT {int(round(float(pf.get('seatSelectionFee') or 0))):,}" if float(pf.get("seatSelectionFee") or 0) > 0 else "")
-            + f" -> Final: BDT {int(round(float(pf.get('finalFare') or 0))):,}"
-        )
+        is_lap = (pf.get("passengerType") == "infant" and not pf.get("hasOwnSeat"))
+        if is_lap:
+            pax_lines.append(
+                f"- {pf.get('label', 'Infant')} (Lap Infant) | Seat: Not Assigned | "
+                f"Ticket Fare: BDT 0 | Lap Fee ({pf.get('lapFeePct', 10)}%): BDT {int(round(float(pf.get('lapFee') or pf.get('finalFare') or 0))):,} "
+                f"-> Amount: BDT {int(round(float(pf.get('finalFare') or 0))):,}"
+            )
+        else:
+            pax_lines.append(
+                f"- {pf.get('label', 'Passenger')} ({pf.get('travelType') or pf.get('passengerType', 'adult').title()}) | "
+                f"Seat: {pf.get('seatCode', '--')} ({pf.get('seatClass', 'Economy')}) | "
+                f"Base: BDT {int(round(float(pf.get('baseFare') or 0))):,} x {pf.get('fareRatePct', 100)}% = "
+                f"Ticket BDT {int(round(float(pf.get('ticketFare') or 0))):,} | Lap Fee: BDT 0"
+                + (f" | Seat Fee: BDT {int(round(float(pf.get('seatSelectionFee') or 0))):,}" if float(pf.get("seatSelectionFee") or 0) > 0 else "")
+                + f" -> Amount: BDT {int(round(float(pf.get('finalFare') or 0))):,}"
+            )
     pax_block = "\n".join(pax_lines) if pax_lines else "Standard itinerary fare applied."
     subject = f"FLY - Booking Confirmed & E-Ticket Issued (PNR {pnr_code})"
     body = (
@@ -198,7 +206,8 @@ def send_booking_confirmation_email(
         f"Passenger Fare Summary:\n{pax_block}\n\n"
         f"Adult Total: BDT {int(round(float(fb.get('adultTotal') or 0))):,}\n"
         f"Child Total: BDT {int(round(float(fb.get('childTotal') or 0))):,}\n"
-        f"Infant Total: BDT {int(round(float(fb.get('infantTotal') or 0))):,}\n"
+        f"Infant Seat Fare (50%): BDT {int(round(float(fb.get('infantSeatTotal') or 0))):,}\n"
+        f"Infant Lap Fee (10%): BDT {int(round(float(fb.get('lapFeeTotal') or 0))):,}\n"
         f"Seat Selection Fees: BDT {int(round(float(fb.get('seatSelectionFees') or fb.get('seatUpgradeFee') or 0))):,}\n"
         f"Taxes & Other Charges: BDT {int(round(float(fb.get('taxesAndCharges') or ((fb.get('taxes') or 0) + (fb.get('airlineCharges') or 0))))):,}\n"
         f"Promo Discount: -BDT {int(round(float(fb.get('discount') or 0))):,}\n"

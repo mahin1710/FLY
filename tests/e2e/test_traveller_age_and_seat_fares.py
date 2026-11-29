@@ -126,15 +126,21 @@ class TravellerAgeAndSeatFaresTests(unittest.TestCase):
         self.assertEqual(len(fb_2a2c["passengerFares"]), 4)
         self.assertEqual(Decimal(str(fb_2a2c["childTotal"])), (econ_base * c_rate * 2).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
-        # 1 Adult + 1 Lap Infant (1 seat) -> uses lap rule (10%), NOT 50%
+        # 1 Adult + 1 Lap Infant (1 seat) -> uses lap rule (10%), Ticket Fare = ৳0, Lap Fee = 10%, NO 50% charge
         st, fb_lap = req("POST", "/api/flights/fare-breakdown", {"flightId": self.flight_id, "seatIds": [e1["id"]], "adults": 1, "infants": 1, "seatedInfants": 0})
         self.assertEqual(st, 200)
         self.assertEqual(fb_lap["seatedInfants"], 0)
         self.assertEqual(fb_lap["lapInfants"], 1)
-        self.assertEqual(Decimal(str(fb_lap["infantTotal"])), (econ_base * li_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-        self.assertEqual(fb_lap["passengerFares"][1]["fareRatePct"], Config.LAP_INFANT_FARE_RATE_PCT)
+        expected_lap_fee = float((econ_base * li_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        self.assertEqual(fb_lap["lapFeeTotal"], expected_lap_fee)
+        self.assertEqual(fb_lap["infantSeatTotal"], 0.0)
+        self.assertEqual(fb_lap["passengerFares"][1]["travelType"], "Lap Infant")
+        self.assertEqual(fb_lap["passengerFares"][1]["seatCode"], "Lap Infant – No Separate Seat")
+        self.assertEqual(fb_lap["passengerFares"][1]["ticketFare"], 0.0)
+        self.assertEqual(fb_lap["passengerFares"][1]["lapFee"], expected_lap_fee)
+        self.assertEqual(fb_lap["passengerFares"][1]["finalFare"], expected_lap_fee)
 
-        # 1 Adult + 1 Child + 1 Seated Infant (3 seats) -> Infant gets 50% ONLY with assigned seat
+        # 1 Adult + 1 Child + 1 Seated Infant (3 seats) -> Infant gets 50% Ticket Fare, Lap Fee = ৳0, NO 10% fee
         st, fb_1a1c1si = req("POST", "/api/flights/fare-breakdown", {
             "flightId": self.flight_id,
             "seatIds": [e1["id"], e2["id"], e3["id"]],
@@ -145,8 +151,13 @@ class TravellerAgeAndSeatFaresTests(unittest.TestCase):
         })
         self.assertEqual(st, 200)
         self.assertEqual(fb_1a1c1si["seatedInfants"], 1)
+        expected_seat_inf = float((econ_base * si_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        self.assertEqual(fb_1a1c1si["infantSeatTotal"], expected_seat_inf)
+        self.assertEqual(fb_1a1c1si["lapFeeTotal"], 0.0)
+        self.assertEqual(fb_1a1c1si["passengerFares"][2]["travelType"], "Separate Seat")
         self.assertEqual(fb_1a1c1si["passengerFares"][2]["fareRatePct"], Config.SEATED_INFANT_FARE_RATE_PCT)
-        self.assertEqual(Decimal(str(fb_1a1c1si["infantTotal"])), (econ_base * si_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        self.assertEqual(fb_1a1c1si["passengerFares"][2]["ticketFare"], expected_seat_inf)
+        self.assertEqual(fb_1a1c1si["passengerFares"][2]["lapFee"], 0.0)
 
         # Never charge an unassigned passenger seat! (1 Adult + 1 Child, only 1 seat assigned -> Child is Unassigned @ ৳0)
         st, fb_unassigned = req("POST", "/api/flights/fare-breakdown", {
@@ -357,6 +368,97 @@ class TravellerAgeAndSeatFaresTests(unittest.TestCase):
             self.assertEqual(unav_res.get("code"), "SEAT_UNAVAILABLE")
         finally:
             req("POST", "/api/bookings/cancel", {"bookingReference": ref, "reason": "Cleanup"}, token=self.tok_m0)
+
+    def test_05_infant_switching_seat_release_other_customer_and_final_ticket(self):
+        _, r1 = req("POST", "/api/auth/login", {"username": "Mahin1", "password": "Mahin1"})
+        tok_m1 = r1["token"]
+
+        e1, e2 = self.std_econ[0], self.std_econ[1]
+        bus_s = self.std_bus[0]
+        dep_year = int(str(self.flight["dep_datetime"])[:4])
+
+        # Step 1: Hold Adult (e1) + Infant Separate Seat (e2)
+        st_hold, hold = req("POST", "/api/bookings/hold", {
+            "flightId": self.flight_id,
+            "seatIds": [e1["id"], e2["id"]],
+            "passengerAssignments": [
+                {"passengerIndex": 1, "type": "adult", "firstName": "Nadia", "lastName": "Karim", "dob": f"{dep_year - 30}-03-15", "hasOwnSeat": True, "seatId": e1["id"]},
+                {"passengerIndex": 2, "type": "infant", "firstName": "Baby", "lastName": "Karim", "dob": f"{dep_year - 1}-04-10", "hasOwnSeat": True, "seatId": e2["id"]},
+            ],
+            "contactEmail": "nadia.infant@example.com",
+        }, token=self.tok_m0)
+        self.assertEqual(st_hold, 201, f"Hold failed: {hold}")
+        ref = hold["bookingReference"]
+        try:
+            fb1 = hold["fareBreakdown"]
+            self.assertEqual(fb1["lapFeeTotal"], 0.0)
+            self.assertGreater(fb1["infantSeatTotal"], 0.0)
+
+            # Step 2: Switch Infant from Separate Seat -> Lap Infant during Checkout
+            st_sw1, sw1 = req("PUT", f"/api/bookings/{ref}/details", {
+                "passengerData": [
+                    {"passengerIndex": 1, "type": "adult", "firstName": "Nadia", "lastName": "Karim", "dob": f"{dep_year - 30}-03-15", "hasOwnSeat": True, "seatId": e1["id"]},
+                    {"passengerIndex": 2, "type": "infant", "firstName": "Baby", "lastName": "Karim", "dob": f"{dep_year - 1}-04-10", "hasOwnSeat": False, "seatId": None},
+                ],
+                "contactEmail": "nadia.infant@example.com",
+            }, token=self.tok_m0)
+            self.assertEqual(st_sw1, 200, f"Switch to lap failed: {sw1}")
+            fb2 = sw1["fareBreakdown"]
+            self.assertEqual(fb2["infantSeatTotal"], 0.0)
+            self.assertGreater(fb2["lapFeeTotal"], 0.0)
+            self.assertEqual(fb2["passengerFares"][1]["ticketFare"], 0.0)
+            self.assertEqual(fb2["passengerFares"][1]["lapFee"], fb2["lapFeeTotal"])
+            self.assertLess(sw1["totalAmount"], hold["totalAmount"])
+
+            # Verify released seat e2 is AVAILABLE and another customer (Mahin1) can reserve it immediately!
+            _, sm_after = req("GET", f"/api/flights/{self.flight_id}/seats")
+            s_e2 = next(s for s in sm_after["seats"] if s["id"] == e2["id"])
+            self.assertEqual(s_e2["status"], "AVAILABLE")
+            st_other, hold_other = req("POST", "/api/bookings/hold", {
+                "flightId": self.flight_id,
+                "seatIds": [e2["id"]],
+                "adults": 1,
+            }, token=tok_m1)
+            self.assertEqual(st_other, 201, "Another customer could not reserve released infant seat!")
+            req("POST", "/api/bookings/cancel", {"bookingReference": hold_other["bookingReference"], "reason": "Cleanup other"}, token=tok_m1)
+
+            # Step 3: Switch Infant from Lap Infant -> Separate Seat in Business Class (bus_s)
+            st_sw2, sw2 = req("PUT", f"/api/bookings/{ref}/details", {
+                "passengerData": [
+                    {"passengerIndex": 1, "type": "adult", "firstName": "Nadia", "lastName": "Karim", "dob": f"{dep_year - 30}-03-15", "hasOwnSeat": True, "seatId": e1["id"]},
+                    {"passengerIndex": 2, "type": "infant", "firstName": "Baby", "lastName": "Karim", "dob": f"{dep_year - 1}-04-10", "hasOwnSeat": True, "seatId": bus_s["id"]},
+                ],
+                "contactEmail": "nadia.infant@example.com",
+            }, token=self.tok_m0)
+            self.assertEqual(st_sw2, 200, f"Switch to seated failed: {sw2}")
+            fb3 = sw2["fareBreakdown"]
+            self.assertEqual(fb3["lapFeeTotal"], 0.0)
+            self.assertEqual(fb3["passengerFares"][1]["lapFee"], 0.0)
+            self.assertEqual(fb3["passengerFares"][1]["seatClass"], "Business")
+            self.assertEqual(fb3["passengerFares"][1]["fareRatePct"], 50)
+            expected_bus_inf = float((Decimal(str(bus_s["baseFare"])) * Decimal("0.50")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            self.assertEqual(fb3["passengerFares"][1]["ticketFare"], expected_bus_inf)
+
+            # Complete payment -> verify confirmation email, PDF & final ticket match 50% Business infant fare with Lap Fee = ৳0!
+            _, otp_res = req("POST", f"/api/bookings/{ref}/payment-otp", {}, token=self.tok_m0)
+            snap = _snapshot_mailbox()
+            st_c, conf = req("POST", "/api/bookings/confirm", {
+                "bookingReference": ref,
+                "paymentMethod": "SIMULATED_CARD",
+                "scenario": "SIMULATE_SUCCESS",
+                "otpCode": otp_res["devOtp"],
+                "idempotencyKey": uuid.uuid4().hex,
+            }, token=self.tok_m0)
+            self.assertEqual(st_c, 200, f"Confirm failed: {conf}")
+            mail = _wait_new_email(snap, subject_substring="Booking Confirmed")
+            self.assertIsNotNone(mail)
+            self.assertIn("Infant Seat Fare (50%):", mail["body"])
+            self.assertIn("Infant Lap Fee (10%): BDT 0", mail["body"])
+            st_pdf, pdf_bytes = req("GET", f"/api/tickets/{conf['pnrCode']}/pdf", token=self.tok_m0)
+            self.assertEqual(st_pdf, 200)
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
+        finally:
+            req("POST", "/api/bookings/cancel", {"bookingReference": ref, "reason": "Cleanup infant test"}, token=self.tok_m0)
 
 
 if __name__ == "__main__":

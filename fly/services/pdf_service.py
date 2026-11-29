@@ -83,20 +83,28 @@ def _build_ticket_page_content(ticket: dict, verify_url: str = None):
         summary_hdr = (
             f"Adult: BDT {int(round(float(fb.get('adultTotal') or 0))):,} | "
             f"Child: BDT {int(round(float(fb.get('childTotal') or 0))):,} | "
-            f"Infant: BDT {int(round(float(fb.get('infantTotal') or 0))):,} | "
-            f"Seat Fees: BDT {int(round(float(fb.get('seatSelectionFees') or fb.get('seatUpgradeFee') or 0))):,} | "
+            f"Infant Seat (50%): BDT {int(round(float(fb.get('infantSeatTotal') or 0))):,} | "
+            f"Lap Fee (10%): BDT {int(round(float(fb.get('lapFeeTotal') or 0))):,} | "
             f"Taxes/Chg: BDT {int(round(float(fb.get('taxesAndCharges') or ((fb.get('taxes') or 0) + (fb.get('airlineCharges') or 0))))):,}"
         )
-        content_cmds.append(f"BT /F1 8 Tf 50 {fy} Td ({_pdf_escape(summary_hdr)}) Tj ET")
+        content_cmds.append(f"BT /F1 7.5 Tf 50 {fy} Td ({_pdf_escape(summary_hdr)}) Tj ET")
         fy -= 12
-        for pf in pax_fares[:3]:
-            pf_line = (
-                f"{pf.get('label', 'Pax')} ({pf.get('seatCode', '--')} {pf.get('seatClass', 'Economy')}): "
-                f"Base BDT {int(round(float(pf.get('baseFare') or 0))):,} x {pf.get('fareRatePct', 100)}% = "
-                f"BDT {int(round(float(pf.get('ticketFare') or 0))):,}"
-                + (f" + Fee {int(round(float(pf.get('seatSelectionFee') or 0))):,}" if float(pf.get("seatSelectionFee") or 0) > 0 else "")
-            )
-            content_cmds.append(f"BT /F1 8 Tf 50 {fy} Td ({_pdf_escape(pf_line)}) Tj ET")
+        for pf in pax_fares[:4]:
+            is_lap = (pf.get("passengerType") == "infant" and not pf.get("hasOwnSeat"))
+            if is_lap:
+                pf_line = (
+                    f"{pf.get('label', 'Infant')} (Lap Infant - Not Assigned): "
+                    f"Ticket BDT 0 + Lap Fee (10%) BDT {int(round(float(pf.get('lapFee') or pf.get('finalFare') or 0))):,} = "
+                    f"BDT {int(round(float(pf.get('finalFare') or 0))):,}"
+                )
+            else:
+                pf_line = (
+                    f"{pf.get('label', 'Pax')} ({pf.get('travelType', 'Seat')} - {pf.get('seatCode', '--')} {pf.get('seatClass', 'Economy')}): "
+                    f"Ticket BDT {int(round(float(pf.get('ticketFare') or 0))):,} ({pf.get('fareRatePct', 100)}%) + Lap Fee BDT 0"
+                    + (f" + Seat Fee BDT {int(round(float(pf.get('seatSelectionFee') or 0))):,}" if float(pf.get("seatSelectionFee") or 0) > 0 else "")
+                    + f" = BDT {int(round(float(pf.get('finalFare') or 0))):,}"
+                )
+            content_cmds.append(f"BT /F1 7.5 Tf 50 {fy} Td ({_pdf_escape(pf_line)}) Tj ET")
             fy -= 11
     content_cmds.extend([
         f"BT /F1 8 Tf 50 {min(fy, 344)} Td (Issued At (UTC): {_pdf_escape(ticket.get('issuedAt') or 'Pending')}) Tj ET",

@@ -115,12 +115,13 @@
               <thead>
                 <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
                   <th style="padding: 4px;">Passenger</th>
-                  <th style="padding: 4px;">Seat</th>
-                  <th style="padding: 4px;">Class</th>
+                  <th style="padding: 4px;">Travel Type</th>
+                  <th style="padding: 4px;">Seat / Class</th>
                   <th style="padding: 4px; text-align: right;">Base Fare</th>
-                  <th style="padding: 4px; text-align: right;">Rate</th>
+                  <th style="padding: 4px; text-align: right;">Ticket Fare</th>
+                  <th style="padding: 4px; text-align: right;">Lap Fee</th>
                   <th style="padding: 4px; text-align: right;">Seat Fee</th>
-                  <th style="padding: 4px; text-align: right;">Final Fare</th>
+                  <th style="padding: 4px; text-align: right;">Amount</th>
                 </tr>
               </thead>
               <tbody id="tFareBreakdownBody"></tbody>
@@ -252,18 +253,25 @@
     const fmtTaka = v => '৳' + Math.round(Number(v || 0)).toLocaleString('en-US');
     if (fbSec && fbBody && pfList.length) {
       fbSec.classList.remove('is-hidden');
-      fbBody.innerHTML = pfList.map(pf => `
+      fbBody.innerHTML = pfList.map(pf => {
+        const isLap = (pf.passengerType === 'infant' && !pf.hasOwnSeat);
+        const seatTxt = isLap ? 'Not Assigned' : `${esc(pf.seatCode)} (${esc(pf.seatClass)})`;
+        const ticketTxt = isLap ? '৳0' : `${fmtTaka(pf.ticketFare)} (${pf.fareRatePct}%)`;
+        const lapTxt = isLap ? `${fmtTaka(pf.lapFee)} (${pf.lapFeePct || 10}%)` : '৳0';
+        return `
         <tr style="border-bottom:1px solid var(--border-subtle);">
           <td style="padding:4px;"><strong>${esc(pf.label)}</strong></td>
-          <td style="padding:4px;font-family:var(--font-mono);">${esc(pf.seatCode)}</td>
-          <td style="padding:4px;">${esc(pf.seatClass)}</td>
+          <td style="padding:4px;">${esc(pf.travelType || (isLap ? 'Lap Infant' : 'Seat'))}</td>
+          <td style="padding:4px;">${seatTxt}</td>
           <td style="padding:4px;text-align:right;">${fmtTaka(pf.baseFare)}</td>
-          <td style="padding:4px;text-align:right;">${pf.fareRatePct}%</td>
+          <td style="padding:4px;text-align:right;">${ticketTxt}</td>
+          <td style="padding:4px;text-align:right;">${lapTxt}</td>
           <td style="padding:4px;text-align:right;">${fmtTaka(pf.seatSelectionFee)}</td>
           <td style="padding:4px;text-align:right;font-weight:700;">${fmtTaka(pf.finalFare)}</td>
-        </tr>`).join('');
+        </tr>`;
+      }).join('');
       if (fbTotals) {
-        fbTotals.innerHTML = `Adult Total: <strong>${fmtTaka(fb.adultTotal || 0)}</strong> &bull; Child Total: <strong>${fmtTaka(fb.childTotal || 0)}</strong> &bull; Infant Total: <strong>${fmtTaka(fb.infantTotal || 0)}</strong> &bull; Seat Fees: <strong>${fmtTaka(fb.seatSelectionFees || fb.seatUpgradeFee || 0)}</strong> &bull; Taxes &amp; Charges: <strong>${fmtTaka(fb.taxesAndCharges || ((fb.taxes || 0) + (fb.airlineCharges || 0)))}</strong> &bull; Grand Total: <strong>${fmtTaka(t.totalAmount || fb.totalPayable || 0)}</strong>`;
+        fbTotals.innerHTML = `Adult Total: <strong>${fmtTaka(fb.adultTotal || 0)}</strong> &bull; Child Total: <strong>${fmtTaka(fb.childTotal || 0)}</strong> &bull; Infant Seat (50%): <strong>${fmtTaka(fb.infantSeatTotal || 0)}</strong> &bull; Infant Lap Fee (10%): <strong>${fmtTaka(fb.lapFeeTotal || 0)}</strong> &bull; Seat Fees: <strong>${fmtTaka(fb.seatSelectionFees || fb.seatUpgradeFee || 0)}</strong> &bull; Taxes &amp; Charges: <strong>${fmtTaka(fb.taxesAndCharges || ((fb.taxes || 0) + (fb.airlineCharges || 0)))}</strong> &bull; Grand Total: <strong>${fmtTaka(t.totalAmount || fb.totalPayable || 0)}</strong>`;
       }
     }
   }

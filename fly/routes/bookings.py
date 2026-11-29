@@ -255,8 +255,10 @@ def api_get_booking(booking_ref):
         FROM reservations r
         JOIN seats s ON r.id_seat = s.id
         WHERE r.booking_reference = ?
+          AND (? IN ('CANCELLED', 'EXPIRED', 'REFUNDED') OR r.status != 'CANCELLED')
+        ORDER BY r.id ASC
         """,
-        (booking["booking_reference"],),
+        (booking["booking_reference"], booking["status"]),
     ).fetchall()
     conn.close()
 
@@ -312,16 +314,19 @@ def api_update_booking_details(booking_ref):
 
         seat_rows = cursor.execute(
             """
-            SELECT s.id, s.column, s.row FROM reservations r
+            SELECT r.id as res_id, s.id, s.column, s.row FROM reservations r
             JOIN seats s ON r.id_seat = s.id
-            WHERE r.booking_reference = ? AND r.id_flight = ?
+            WHERE r.booking_reference = ? AND r.id_flight = ? AND r.status IN ('PENDING_PAYMENT', 'HELD', 'LOCKED')
             ORDER BY r.id ASC
             """,
             (ref, booking["id_flight"]),
         ).fetchall()
+        held_seat_ids = [int(r["id"]) for r in seat_rows]
+        held_seat_set = set(held_seat_ids)
 
-        f_dep_row = cursor.execute("SELECT dep_datetime FROM flights WHERE id = ?", (booking["id_flight"],)).fetchone()
+        f_dep_row = cursor.execute("SELECT dep_datetime, id_airline FROM flights WHERE id = ?", (booking["id_flight"],)).fetchone()
         dep_date_str = str(f_dep_row["dep_datetime"] or "")[:10] if f_dep_row else None
+        flight_airline_id = f_dep_row["id_airline"] if f_dep_row else None
 
         nbr_luggages = int(data.get("nbrLuggages") if data.get("nbrLuggages") is not None else (booking["nbr_luggages"] or 0))
         weight = float(data.get("weight") if data.get("weight") is not None else (booking["weight"] or 0.0))
@@ -382,6 +387,13 @@ def api_update_booking_details(booking_ref):
                 merged.update(p)
                 merged["type"] = pt
                 merged["hasOwnSeat"] = has_own
+                if not has_own:
+                    merged["seatId"] = None
+                elif merged.get("seatId") is not None:
+                    try:
+                        merged["seatId"] = int(merged["seatId"])
+                    except (ValueError, TypeError):
+                        merged["seatId"] = prev.get("seatId")
                 if computed_age is not None:
                     merged["computedAge"] = computed_age
                 normalized_pax.append(merged)
@@ -394,6 +406,99 @@ def api_update_booking_details(booking_ref):
         if not Config.ALLOW_INFANTS_EXCEED_ADULTS and infants_count > adults_count:
             cursor.execute("ROLLBACK;")
             return jsonify({"error": "Each infant must be accompanied by an adult passenger.", "code": "INVALID_PASSENGERS"}), 400
+
+        # Dynamically sync seat locks when an infant switches between Separate Seat and Lap Infant
+        desired_seat_ids = [int(p["seatId"]) for p in normalized_pax if p.get("hasOwnSeat") and p.get("seatId") is not None]
+        if normalized_pax:
+            # 1) Reserve any newly requested seats (e.g. Lap Infant switching to Separate Seat)
+            for new_sid in desired_seat_ids:
+                if new_sid not in held_seat_set:
+                    seat_exists = cursor.execute("SELECT id, column, row FROM seats WHERE id = ?", (new_sid,)).fetchone()
+                    if not seat_exists:
+                        cursor.execute("ROLLBACK;")
+                        return jsonify({"error": f"Seat #{new_sid} does not exist.", "code": "INVALID_SEAT"}), 400
+                    conflict = cursor.execute(
+                        """
+                        SELECT booking_reference FROM reservations
+                        WHERE id_flight = ? AND id_seat = ? AND status IN ('CONFIRMED', 'PENDING_PAYMENT', 'HELD', 'LOCKED')
+                        """,
+                        (booking["id_flight"], new_sid),
+                    ).fetchone()
+                    if conflict:
+                        cursor.execute("ROLLBACK;")
+                        return jsonify({"error": f"Seat {seat_exists['column']}{seat_exists['row']} is no longer available.", "code": "SEAT_UNAVAILABLE"}), 409
+                    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+                    cursor.execute(
+                        """
+                        INSERT INTO reservations (
+                            id_flight, id_account, id_seat, nbr_luggages, weight,
+                            booking_reference, status, created_at, expires_at, total_price
+                        )
+                        VALUES (?, ?, ?, 0, 0, ?, 'PENDING_PAYMENT', ?, ?, 0)
+                        """,
+                        (booking["id_flight"], user["id"], new_sid, ref, now_str, booking["expires_at"]),
+                    )
+                    held_seat_set.add(new_sid)
+                    held_seat_ids.append(new_sid)
+                    database.log_audit_event(
+                        cursor,
+                        event_type="INFANT_SEAT_RESERVED",
+                        result="LOCKED",
+                        actor_id=user["id"],
+                        actor_role=user["role"],
+                        airline_id=flight_airline_id,
+                        flight_id=booking["id_flight"],
+                        seat_codes=f"{seat_exists['column']}{seat_exists['row']}",
+                        reservation_ref=ref,
+                        details=f"Infant switched from Lap Infant to Separate Seat ({seat_exists['column']}{seat_exists['row']}).",
+                    )
+
+            # 2) Release previously held seats when an infant switches from Separate Seat -> Lap Infant
+            needed_seats = adults_count + children_count + seated_infants_count
+            if len(held_seat_ids) > needed_seats:
+                desired_set = set(desired_seat_ids)
+                if desired_set:
+                    to_release = [sid for sid in held_seat_ids if sid not in desired_set]
+                else:
+                    to_release = held_seat_ids[needed_seats:]
+                excess_count = len(held_seat_ids) - needed_seats
+                to_release = to_release[:excess_count]
+                for rel_sid in to_release:
+                    cursor.execute(
+                        """
+                        DELETE FROM reservations
+                        WHERE booking_reference = ? AND id_flight = ? AND id_seat = ?
+                          AND status IN ('PENDING_PAYMENT', 'HELD', 'LOCKED')
+                        """,
+                        (ref, booking["id_flight"], rel_sid),
+                    )
+                    s_info = cursor.execute("SELECT column, row FROM seats WHERE id = ?", (rel_sid,)).fetchone()
+                    sc_txt = f"{s_info['column']}{s_info['row']}" if s_info else f"#{rel_sid}"
+                    database.log_audit_event(
+                        cursor,
+                        event_type="INFANT_SEAT_RELEASED",
+                        result="AVAILABLE",
+                        actor_id=user["id"],
+                        actor_role=user["role"],
+                        airline_id=flight_airline_id,
+                        flight_id=booking["id_flight"],
+                        seat_codes=sc_txt,
+                        reservation_ref=ref,
+                        details=f"Infant switched to Lap Infant; released seat {sc_txt} back to inventory.",
+                    )
+                    held_seat_set.discard(rel_sid)
+                held_seat_ids = [sid for sid in held_seat_ids if sid in held_seat_set]
+
+            # Refresh active reservations after adjustments
+            seat_rows = cursor.execute(
+                """
+                SELECT r.id as res_id, s.id, s.column, s.row FROM reservations r
+                JOIN seats s ON r.id_seat = s.id
+                WHERE r.booking_reference = ? AND r.id_flight = ? AND r.status IN ('PENDING_PAYMENT', 'HELD', 'LOCKED')
+                ORDER BY r.id ASC
+                """,
+                (ref, booking["id_flight"]),
+            ).fetchall()
 
         needed_seats = adults_count + children_count + seated_infants_count
         if normalized_pax and len(seat_rows) != needed_seats:
@@ -412,7 +517,7 @@ def api_update_booking_details(booking_ref):
             meal_fee=meal_fee,
             insurance=insurance,
             promo_code=promo_code,
-            seat_ids=[r["id"] for r in seat_rows],
+            seat_ids=desired_seat_ids if (has_exp_sids and len(desired_seat_ids) == len(seat_rows)) else [r["id"] for r in seat_rows],
             passenger_assignments=normalized_pax if has_exp_sids else None,
             seated_infants=seated_infants_count if normalized_pax else None,
         )
@@ -420,24 +525,28 @@ def api_update_booking_details(booking_ref):
         for idx, entry in enumerate(normalized_pax):
             if idx < len(pf_list):
                 pf = pf_list[idx]
+                entry["travelType"] = pf["travelType"]
                 entry["seatId"] = pf["seatId"]
                 entry["seatCode"] = pf["seatCode"]
                 entry["seatClass"] = pf["seatClass"]
                 entry["baseFare"] = pf["baseFare"]
                 entry["fareRatePct"] = pf["fareRatePct"]
+                entry["lapFeePct"] = pf["lapFeePct"]
                 entry["ticketFare"] = pf["ticketFare"]
+                entry["lapFee"] = pf["lapFee"]
                 entry["seatSelectionFee"] = pf["seatSelectionFee"]
                 entry["finalFare"] = pf["finalFare"]
 
         total_fare = float(fare_breakdown["totalPayable"])
         discount_amt = float(fare_breakdown.get("discount") or 0.0)
+        resolved_cabin = fare_breakdown.get("cabinClass") or booking["cabin_class"]
 
         cursor.execute(
             """
             UPDATE bookings
             SET passenger_data = ?, nbr_luggages = ?, weight = ?, extras_data = ?,
                 promo_code = ?, discount_amount = ?, fare_breakdown = ?, total_amount = ?,
-                contact_email = ?, contact_phone = ?
+                cabin_class = ?, contact_email = ?, contact_phone = ?
             WHERE booking_reference = ?
             """,
             (
@@ -449,6 +558,7 @@ def api_update_booking_details(booking_ref):
                 discount_amt,
                 json.dumps(fare_breakdown),
                 total_fare,
+                resolved_cabin,
                 contact_email,
                 contact_phone,
                 ref,
@@ -861,7 +971,8 @@ def api_my_reservations():
                (SELECT r2.status FROM refunds r2 WHERE r2.booking_reference = b.booking_reference ORDER BY r2.id DESC LIMIT 1) as detailedRefundStatus,
                (SELECT GROUP_CONCAT(s.column || s.row, ', ')
                 FROM reservations r JOIN seats s ON r.id_seat = s.id
-                WHERE r.booking_reference = b.booking_reference AND r.id_flight = b.id_flight) as seatNumbers
+                WHERE r.booking_reference = b.booking_reference AND r.id_flight = b.id_flight
+                  AND (b.status IN ('CANCELLED', 'EXPIRED', 'REFUNDED') OR r.status != 'CANCELLED')) as seatNumbers
         FROM bookings b
         JOIN flights f ON b.id_flight = f.id
         JOIN airLines al ON f.id_airline = al.id

@@ -153,9 +153,10 @@
           <thead>
             <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
               <th style="padding: 4px 2px;">Passenger</th>
-              <th style="padding: 4px 2px;">Seat / Class</th>
-              <th style="padding: 4px 2px; text-align: right;">Rate</th>
-              <th style="padding: 4px 2px; text-align: right;">Final</th>
+              <th style="padding: 4px 2px;">Seat / Type</th>
+              <th style="padding: 4px 2px; text-align: right;">Ticket</th>
+              <th style="padding: 4px 2px; text-align: right;">Lap Fee</th>
+              <th style="padding: 4px 2px; text-align: right;">Amount</th>
             </tr>
           </thead>
           <tbody id="coPassengerFareBody"></tbody>
@@ -165,7 +166,9 @@
       <div style="display: grid; gap: 8px; font-size: 0.9rem; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
         <div style="display: flex; justify-content: space-between;"><span>Adult Total</span><strong id="coAdultTotal">৳0</strong></div>
         <div style="display: flex; justify-content: space-between;" id="coChildTotalRow"><span>Child Total</span><strong id="coChildTotal">৳0</strong></div>
-        <div style="display: flex; justify-content: space-between;" id="coInfantTotalRow"><span>Infant Total</span><strong id="coInfantTotal">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;" id="coInfantSeatTotalRow"><span>Infant Seat Fare (50%)</span><strong id="coInfantSeatTotal">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;" id="coLapFeeTotalRow"><span>Infant Lap Fee (10%)</span><strong id="coLapFeeTotal">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between; display: none;" id="coInfantTotalRow"><span>Infant Total</span><strong id="coInfantTotal">৳0</strong></div>
         <div style="display: flex; justify-content: space-between;"><span>Ticket Subtotal (Base)</span><strong id="coBase">৳0</strong></div>
         <div style="display: flex; justify-content: space-between;"><span>Seat Selection Fees</span><strong id="coSeatFee">৳0</strong></div>
         <div style="display: flex; justify-content: space-between;"><span>Taxes &amp; Airport Fees</span><strong id="coTaxes">৳0</strong></div>

@@ -15,6 +15,7 @@
 
   const state = {
     booking: null,
+    flightSeats: [],
     secondsLeft: 0,
     timerHandle: null,
     promoCode: '',
@@ -98,6 +99,13 @@
       document.getElementById('contactEmail').value = b.contact_email || b.emailAddress || user.email || '';
       document.getElementById('contactPhone').value = b.contact_phone || '';
 
+      try {
+        const seatResp = await window.FlyApi.get('/api/flights/' + encodeURIComponent(b.flightId) + '/seats');
+        state.flightSeats = Array.isArray(seatResp && seatResp.seats) ? seatResp.seats : [];
+      } catch (_) {
+        state.flightSeats = [];
+      }
+
       const paxList = Array.isArray(b.passengerData) ? b.passengerData : [];
       const totalPaxForms = Math.max(1, (b.seatCodes || []).length, paxList.length);
       renderPassengerInputs(totalPaxForms, paxList);
@@ -152,20 +160,39 @@
       const dobRequired = (pType === 'child' || pType === 'infant');
       const age = computeAgeOnDeparture(p.dob || p.dateOfBirth || '');
       const ageHint = age !== null ? (age < 0 ? 'Invalid DOB' : `Age: ${age} yrs`) : (dobRequired ? 'DOB required for validation' : 'Optional for adult');
+      const seatIdVal = p.seatId != null ? p.seatId : (pf.seatId != null ? pf.seatId : '');
       const seatTag = (!hasSeat && pType === 'infant')
-        ? ' — Shared Adult Lap Seat (10%)'
+        ? ' — Lap Infant – No Separate Seat (Lap Fee 10%)'
         : (seatCode ? ` — Seat ${esc(seatCode)} (${esc(seatClass)} • ${ratePct}%)` : '');
 
+      let headerControlsHtml = '';
+      if (pType === 'infant') {
+        const openSeats = (state.flightSeats || []).filter(s => s.status === 'AVAILABLE' || Number(s.id) === Number(seatIdVal));
+        const seatOpts = openSeats.map(s => `<option value="${s.id}" data-code="${esc(s.code)}" ${Number(s.id) === Number(seatIdVal) ? 'selected' : ''}>${esc(s.code)} • ${esc(s.seatClass || s.type)} (${formatTaka(Math.round(Number(s.baseFare || 0) * 0.5))})</option>`).join('');
+        headerControlsHtml = `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <select class="fly-select pax-infant-travel-select" aria-label="Infant travel option" style="width:auto;padding:4px 8px;font-size:0.78rem;">
+              <option value="lap" ${!hasSeat ? 'selected' : ''}>B. Lap Infant (10% Lap Fee • No Seat)</option>
+              <option value="seated" ${hasSeat ? 'selected' : ''}>A. Separate Seat (50% Fare • Lap Fee ৳0)</option>
+            </select>
+            <select class="fly-select pax-infant-seat-picker ${hasSeat ? '' : 'is-hidden'}" aria-label="Infant separate seat" style="width:auto;padding:4px 8px;font-size:0.78rem;">
+              <option value="">Choose Infant Seat...</option>
+              ${seatOpts}
+            </select>
+          </div>`;
+      } else {
+        headerControlsHtml = `
+          <select class="fly-select pax-cat-select" aria-label="Passenger category" style="width:auto;padding:4px 8px;font-size:0.8rem;">
+            <option value="adult" ${pType === 'adult' ? 'selected' : ''}>Adult (12+ yrs • 100%)</option>
+            <option value="child" ${pType === 'child' ? 'selected' : ''}>Child (2–11 yrs • 75%)</option>
+          </select>`;
+      }
+
       html += `
-        <div class="pax-form-block" data-pax-idx="${i}" data-pax-type="${esc(pType)}" data-has-seat="${hasSeat ? '1' : '0'}" data-seat-id="${esc(p.seatId != null ? p.seatId : (pf.seatId != null ? pf.seatId : ''))}" data-seat-code="${esc(seatCode)}" style="padding:14px;background:var(--bg-secondary);border-radius:10px;">
+        <div class="pax-form-block" data-pax-idx="${i}" data-pax-type="${esc(pType)}" data-has-seat="${hasSeat ? '1' : '0'}" data-seat-id="${esc(seatIdVal)}" data-seat-code="${esc(seatCode)}" style="padding:14px;background:var(--bg-secondary);border-radius:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
             <div style="font-weight:700;">Passenger ${i + 1}${seatTag}</div>
-            ${hasSeat ? `
-            <select class="fly-select pax-cat-select" aria-label="Passenger category" style="width:auto;padding:4px 8px;font-size:0.8rem;">
-              <option value="adult" ${pType === 'adult' ? 'selected' : ''}>Adult (12+ yrs • 100%)</option>
-              <option value="child" ${pType === 'child' ? 'selected' : ''}>Child (2–11 yrs • 75%)</option>
-              ${pType === 'infant' ? `<option value="infant" selected>Infant (&lt;2 yrs • Seated 50%)</option>` : ''}
-            </select>` : `<span class="fly-badge">Infant (&lt;2 yrs • Lap 10%)</span>`}
+            ${headerControlsHtml}
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
             <div class="fly-field">
@@ -201,6 +228,60 @@
           await syncDetailsToServer(true);
         } catch (err) {
           showAlert(err.message || 'Could not update passenger category.', true);
+        }
+      });
+    });
+
+    container.querySelectorAll('.pax-infant-travel-select').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        const blk = sel.closest('.pax-form-block');
+        if (!blk) return;
+        const picker = blk.querySelector('.pax-infant-seat-picker');
+        const wantsSeat = (sel.value === 'seated');
+        if (wantsSeat) {
+          blk.setAttribute('data-has-seat', '1');
+          if (picker) picker.classList.remove('is-hidden');
+          // Auto-select first open seat if user switched from lap -> seated, or wait for selection
+          if (picker && !picker.value) {
+            const firstAvail = Array.from(picker.options).find(o => o.value);
+            if (firstAvail) picker.value = firstAvail.value;
+          }
+          if (picker && picker.value) {
+            const opt = picker.options[picker.selectedIndex];
+            blk.setAttribute('data-seat-id', picker.value);
+            blk.setAttribute('data-seat-code', opt ? (opt.getAttribute('data-code') || '') : '');
+            try {
+              await syncDetailsToServer(true);
+            } catch (err) {
+              showAlert(err.message || 'Could not assign separate infant seat.', true);
+            }
+          }
+        } else {
+          blk.setAttribute('data-has-seat', '0');
+          blk.setAttribute('data-seat-id', '');
+          blk.setAttribute('data-seat-code', 'Lap Infant – No Separate Seat');
+          if (picker) picker.classList.add('is-hidden');
+          try {
+            await syncDetailsToServer(true);
+          } catch (err) {
+            showAlert(err.message || 'Could not switch infant to Lap Infant.', true);
+          }
+        }
+      });
+    });
+
+    container.querySelectorAll('.pax-infant-seat-picker').forEach(picker => {
+      picker.addEventListener('change', async () => {
+        const blk = picker.closest('.pax-form-block');
+        if (!blk || !picker.value) return;
+        const opt = picker.options[picker.selectedIndex];
+        blk.setAttribute('data-has-seat', '1');
+        blk.setAttribute('data-seat-id', picker.value);
+        blk.setAttribute('data-seat-code', opt ? (opt.getAttribute('data-code') || '') : '');
+        try {
+          await syncDetailsToServer(true);
+        } catch (err) {
+          showAlert(err.message || 'Could not update infant seat.', true);
         }
       });
     });
@@ -259,20 +340,34 @@
     const pfBody = document.getElementById('coPassengerFareBody');
     if (pfBody) {
       const rows = fb.passengerFares || [];
-      pfBody.innerHTML = rows.map(pf => `
+      pfBody.innerHTML = rows.map(pf => {
+        const isLap = (pf.passengerType === 'infant' && !pf.hasOwnSeat);
+        const seatTxt = isLap ? 'Lap Infant – No Separate Seat' : `${esc(pf.seatCode)} (${esc(pf.seatClass)})`;
+        const ticketTxt = isLap ? '৳0' : `${formatTaka(pf.ticketFare)} (${pf.fareRatePct}%)`;
+        const lapTxt = isLap ? `${formatTaka(pf.lapFee)} (${pf.lapFeePct || 10}%)` : '৳0';
+        return `
         <tr style="border-bottom:1px solid var(--border-subtle);">
           <td style="padding:4px 2px;"><strong>${esc(pf.label)}</strong></td>
-          <td style="padding:4px 2px;">${esc(pf.seatCode)} (${esc(pf.seatClass)})</td>
-          <td style="padding:4px 2px;text-align:right;">${pf.fareRatePct}%</td>
+          <td style="padding:4px 2px;">${seatTxt}</td>
+          <td style="padding:4px 2px;text-align:right;">${ticketTxt}</td>
+          <td style="padding:4px 2px;text-align:right;">${lapTxt}</td>
           <td style="padding:4px 2px;text-align:right;font-weight:700;">${formatTaka(pf.finalFare)}</td>
-        </tr>`).join('') || '<tr><td colspan="4" style="padding:4px;color:var(--text-muted);">Per-seat summary loaded</td></tr>';
+        </tr>`;
+      }).join('') || '<tr><td colspan="5" style="padding:4px;color:var(--text-muted);">Per-seat summary loaded</td></tr>';
     }
 
     document.getElementById('coAdultTotal').textContent = formatTaka(fb.adultTotal != null ? fb.adultTotal : base);
     document.getElementById('coChildTotal').textContent = formatTaka(fb.childTotal || 0);
     document.getElementById('coChildTotalRow').classList.toggle('is-hidden', Number(fb.childTotal || 0) <= 0);
+    const coInfSeat = document.getElementById('coInfantSeatTotal');
+    const coInfSeatRow = document.getElementById('coInfantSeatTotalRow');
+    if (coInfSeat) coInfSeat.textContent = formatTaka(fb.infantSeatTotal || 0);
+    if (coInfSeatRow) coInfSeatRow.classList.toggle('is-hidden', Number(fb.infantSeatTotal || 0) <= 0);
+    const coLapEl = document.getElementById('coLapFeeTotal');
+    const coLapRow = document.getElementById('coLapFeeTotalRow');
+    if (coLapEl) coLapEl.textContent = formatTaka(fb.lapFeeTotal || 0);
+    if (coLapRow) coLapRow.classList.toggle('is-hidden', Number(fb.lapFeeTotal || 0) <= 0);
     document.getElementById('coInfantTotal').textContent = formatTaka(fb.infantTotal || 0);
-    document.getElementById('coInfantTotalRow').classList.toggle('is-hidden', Number(fb.infantTotal || 0) <= 0);
     document.getElementById('coBase').textContent = formatTaka(base);
     document.getElementById('coSeatFee').textContent = formatTaka(seatFee);
     document.getElementById('coTaxes').textContent = formatTaka(tax);
@@ -322,8 +417,21 @@
       insurance: extras.insurance,
       promoCode: state.promoCode
     });
-    if (res && res.fareBreakdown) renderFareSummary(res.fareBreakdown);
-    if (showOk) showAlert('Checkout details and pricing updated.', false);
+    if (res && res.fareBreakdown) {
+      renderFareSummary(res.fareBreakdown);
+      try {
+        const fresh = await window.FlyApi.get('/api/bookings/' + encodeURIComponent(bookingRef));
+        state.booking = fresh;
+        const badge = document.getElementById('checkoutSeatsBadge');
+        if (badge) badge.textContent = `Locked Seats (${fresh.cabin_class || 'Economy'}): ${fresh.seatNumbers || '--'}`;
+        const seatResp = await window.FlyApi.get('/api/flights/' + encodeURIComponent(fresh.flightId) + '/seats');
+        state.flightSeats = Array.isArray(seatResp && seatResp.seats) ? seatResp.seats : [];
+        if (Array.isArray(fresh.passengerData) && showOk) {
+          renderPassengerInputs(fresh.passengerData.length, fresh.passengerData);
+        }
+      } catch (_) {}
+    }
+    if (showOk) showAlert('Checkout details, infant seat assignment, and pricing updated.', false);
     return res;
   }
 

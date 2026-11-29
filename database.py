@@ -1779,6 +1779,8 @@ def calculate_fare_breakdown(
     total_base_fare_dec = Decimal("0.00")
     total_adult_dec = Decimal("0.00")
     total_child_dec = Decimal("0.00")
+    total_infant_seat_dec = Decimal("0.00")
+    total_lap_fee_dec = Decimal("0.00")
     total_infant_dec = Decimal("0.00")
     total_taxes_dec = Decimal("0.00")
     total_airline_charges_dec = Decimal("0.00")
@@ -1789,21 +1791,34 @@ def calculate_fare_breakdown(
     pax_acc = {}
     for pslot in normalized_assignments:
         s_row = seat_row_by_id.get(pslot["seatId"]) if pslot["seatId"] else None
-        s_code = f"{s_row['column']}{s_row['row']}" if s_row else ("Lap (Shared Adult Seat)" if not pslot["hasOwnSeat"] else "Unassigned")
+        is_lap_inf = (pslot["passengerType"] == "infant" and not pslot["hasOwnSeat"])
+        s_code = f"{s_row['column']}{s_row['row']}" if s_row else ("Lap Infant – No Separate Seat" if is_lap_inf else "Unassigned")
         s_type = (s_row["type"] or "economy").lower() if s_row else (cabin_norm.lower() if not selected_seat_rows else "unassigned")
-        s_class = _seat_class_label(s_type) if (s_row or not selected_seat_rows) else "Unassigned"
-        s_cat = _seat_category(s_row["column"], int(s_row["row"])) if s_row else ("Lap" if not pslot["hasOwnSeat"] else "Unassigned")
+        s_class = "Not Assigned" if is_lap_inf else (_seat_class_label(s_type) if (s_row or not selected_seat_rows) else "Unassigned")
+        s_cat = _seat_category(s_row["column"], int(s_row["row"])) if s_row else ("Lap Infant" if is_lap_inf else "Unassigned")
         if pslot["passengerType"] == "adult":
             rate = adult_rate
+            lap_pct = 0
+            travel_type = "Standard Seat"
         elif pslot["passengerType"] == "child":
             rate = child_rate
+            lap_pct = 0
+            travel_type = "Standard Seat"
         else:
-            rate = seated_infant_rate if pslot["hasOwnSeat"] else lap_infant_rate
+            if pslot["hasOwnSeat"]:
+                rate = seated_infant_rate
+                lap_pct = 0
+                travel_type = "Separate Seat"
+            else:
+                rate = lap_infant_rate
+                lap_pct = lap_infant_rate
+                travel_type = "Lap Infant"
 
         pax_acc[pslot["passengerIndex"]] = {
             "passengerIndex": pslot["passengerIndex"],
             "label": pslot["label"],
             "passengerType": pslot["passengerType"],
+            "travelType": travel_type,
             "ageRange": pslot["ageRange"],
             "hasOwnSeat": pslot["hasOwnSeat"],
             "seatId": pslot["seatId"],
@@ -1812,7 +1827,9 @@ def calculate_fare_breakdown(
             "seatCategory": s_cat,
             "baseFare": Decimal("0.00"),
             "fareRatePct": int(rate),
+            "lapFeePct": int(lap_pct),
             "ticketFare": Decimal("0.00"),
+            "lapFee": Decimal("0.00"),
             "seatSelectionFee": Decimal("0.00"),
             "finalFare": Decimal("0.00"),
         }
@@ -1845,6 +1862,7 @@ def calculate_fare_breakdown(
         policy = get_baggage_policy(f_dict.get("id_airline"), is_domestic, cursor=cursor)
 
         flight_base_dec = Decimal("0.00")
+        flight_lap_fee_dec = Decimal("0.00")
         # Accompanying adult seat tier base fare for lap infants (first assigned adult seat, or cabin default)
         first_adult_slot = next((x for x in normalized_assignments if x["passengerType"] == "adult" and x["seatId"] in seat_row_by_id), None)
         if first_adult_slot:
@@ -1879,34 +1897,44 @@ def calculate_fare_breakdown(
 
                 assigned_seat_count_leg += 1
                 ticket_dec = _q((unit_base_dec * _d(acc["fareRatePct"])) / Decimal("100"))
+                lap_fee_dec = Decimal("0.00")
                 if pslot["seatId"] and pslot["seatId"] in seat_unit_totals:
                     seat_unit_totals[pslot["seatId"]] += ticket_dec
+
+                acc["baseFare"] += unit_base_dec
+                acc["ticketFare"] += ticket_dec
+                acc["seatSelectionFee"] += seat_fee_dec
+                acc["finalFare"] += ticket_dec + seat_fee_dec
+
+                flight_base_dec += ticket_dec
+                total_seat_fee_dec += seat_fee_dec
+                if pslot["passengerType"] == "adult":
+                    total_adult_dec += ticket_dec
+                    adult_sum_dec += ticket_dec
+                    adult_count_leg += 1
+                elif pslot["passengerType"] == "child":
+                    total_child_dec += ticket_dec
+                else:
+                    # Seated infant: strictly 50% ticket fare + ৳0 lap fee
+                    total_infant_seat_dec += ticket_dec
+                    total_infant_dec += ticket_dec
             else:
-                # Lap infant without separate seat -> lap infant rule only (never silently charged 50%)
+                # Lap infant without separate seat -> Ticket Fare is strictly ৳0, charge ONLY 10% Lap Fee!
                 if selected_seat_rows and not has_assigned_adult:
                     continue
                 unit_base_dec = lap_ref_base_dec
-                seat_fee_dec = Decimal("0.00")
-                ticket_dec = _q((unit_base_dec * lap_infant_rate) / Decimal("100"))
+                lap_fee_dec = _q((unit_base_dec * lap_infant_rate) / Decimal("100"))
 
-            acc["baseFare"] += unit_base_dec
-            acc["ticketFare"] += ticket_dec
-            acc["seatSelectionFee"] += seat_fee_dec
-            acc["finalFare"] += ticket_dec + seat_fee_dec
+                acc["baseFare"] += unit_base_dec
+                acc["lapFee"] += lap_fee_dec
+                acc["finalFare"] += lap_fee_dec
 
-            flight_base_dec += ticket_dec
-            total_seat_fee_dec += seat_fee_dec
-            if pslot["passengerType"] == "adult":
-                total_adult_dec += ticket_dec
-                adult_sum_dec += ticket_dec
-                adult_count_leg += 1
-            elif pslot["passengerType"] == "child":
-                total_child_dec += ticket_dec
-            else:
-                total_infant_dec += ticket_dec
+                flight_lap_fee_dec += lap_fee_dec
+                total_lap_fee_dec += lap_fee_dec
+                total_infant_dec += lap_fee_dec
 
         pax_tax_units = assigned_seat_count_leg
-        vat_tax_dec = (flight_base_dec * _d(rules["vatRatePct"]) / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        vat_tax_dec = ((flight_base_dec + flight_lap_fee_dec) * _d(rules["vatRatePct"]) / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         airport_tax_dec = _d(rules["airportTaxPerSeatBDT"]) * Decimal(pax_tax_units)
         flight_taxes_dec = vat_tax_dec + airport_tax_dec
         flight_airline_charges_dec = _d(rules["airlineSurchargePerSeatBDT"]) * Decimal(pax_tax_units)
@@ -1948,7 +1976,7 @@ def calculate_fare_breakdown(
         seat_fee_total_dec = max(Decimal("0.00"), _d(seat_upgrade_fee))
 
     extras_total_dec = total_luggage_fee_dec + insurance_fee_dec + meal_total_dec + seat_fee_total_dec
-    subtotal_dec = total_base_fare_dec + total_taxes_dec + total_airline_charges_dec + extras_total_dec + booking_service_fee_dec
+    subtotal_dec = total_base_fare_dec + total_lap_fee_dec + total_taxes_dec + total_airline_charges_dec + extras_total_dec + booking_service_fee_dec
 
     discount_dec = Decimal("0.00")
     promo_info = None
@@ -1981,6 +2009,7 @@ def calculate_fare_breakdown(
             "passengerIndex": v["passengerIndex"],
             "label": v["label"],
             "passengerType": v["passengerType"],
+            "travelType": v["travelType"],
             "ageRange": v["ageRange"],
             "hasOwnSeat": v["hasOwnSeat"],
             "seatId": v["seatId"],
@@ -1989,7 +2018,9 @@ def calculate_fare_breakdown(
             "seatCategory": v["seatCategory"],
             "baseFare": float(_q(v["baseFare"])),
             "fareRatePct": v["fareRatePct"],
+            "lapFeePct": v["lapFeePct"],
             "ticketFare": float(_q(v["ticketFare"])),
+            "lapFee": float(_q(v["lapFee"])),
             "seatSelectionFee": float(_q(v["seatSelectionFee"])),
             "finalFare": float(_q(v["finalFare"])),
         }
@@ -2012,6 +2043,8 @@ def calculate_fare_breakdown(
         "totalPassengers": adults + children + infants,
         "adultTotal": float(_q(total_adult_dec)),
         "childTotal": float(_q(total_child_dec)),
+        "infantSeatTotal": float(_q(total_infant_seat_dec)),
+        "lapFeeTotal": float(_q(total_lap_fee_dec)),
         "infantTotal": float(_q(total_infant_dec)),
         "baseFare": float(_q(total_base_fare_dec)),
         "taxes": float(_q(total_taxes_dec)),
@@ -2265,13 +2298,16 @@ def hold_seats_atomic(
                     "type": pf["passengerType"],
                     "passengerIndex": pf["passengerIndex"],
                     "label": pf["label"],
+                    "travelType": pf["travelType"],
                     "hasOwnSeat": pf["hasOwnSeat"],
                     "seatId": pf["seatId"],
                     "seatCode": pf["seatCode"],
                     "seatClass": pf["seatClass"],
                     "baseFare": pf["baseFare"],
                     "fareRatePct": pf["fareRatePct"],
+                    "lapFeePct": pf["lapFeePct"],
                     "ticketFare": pf["ticketFare"],
+                    "lapFee": pf["lapFee"],
                     "seatSelectionFee": pf["seatSelectionFee"],
                     "finalFare": pf["finalFare"],
                 }
@@ -2281,12 +2317,15 @@ def hold_seats_atomic(
             for idx, entry in enumerate(normalized_pax_data):
                 if idx < len(pf_list):
                     pf = pf_list[idx]
+                    entry["travelType"] = pf["travelType"]
                     entry["seatId"] = pf["seatId"]
                     entry["seatCode"] = pf["seatCode"]
                     entry["seatClass"] = pf["seatClass"]
                     entry["baseFare"] = pf["baseFare"]
                     entry["fareRatePct"] = pf["fareRatePct"]
+                    entry["lapFeePct"] = pf["lapFeePct"]
                     entry["ticketFare"] = pf["ticketFare"]
+                    entry["lapFee"] = pf["lapFee"]
                     entry["seatSelectionFee"] = pf["seatSelectionFee"]
                     entry["finalFare"] = pf["finalFare"]
 
@@ -2539,7 +2578,7 @@ def _extract_passengers_for_booking(booking_row, seat_codes: list) -> list:
                 assigned = p.get("seatCode") or fb_item.get("seatCode") or ""
                 if not assigned or assigned == "Unassigned":
                     if "infant" in ptype and not has_seat:
-                        assigned = "Lap (Shared Adult Seat)"
+                        assigned = "Lap Infant – No Separate Seat"
                     elif seat_idx < len(seat_codes):
                         assigned = seat_codes[seat_idx]
                         seat_idx += 1
@@ -2952,11 +2991,12 @@ def confirm_payment_atomic(
             FROM reservations r
             JOIN seats s ON r.id_seat = s.id
             WHERE r.booking_reference = ? AND r.id_flight = ?
+              AND r.status IN ('PENDING_PAYMENT', 'HELD', 'LOCKED')
             ORDER BY r.id ASC
             """,
             (booking_ref, booking["id_flight"]),
         ).fetchall()
-        if not held_seats or any(hs["status"] not in ("PENDING_PAYMENT", "HELD", "LOCKED") for hs in held_seats):
+        if not held_seats:
             cursor.execute("ROLLBACK;")
             return False, "One or more reserved seats became unavailable prior to payment.", "SEAT_UNAVAILABLE", None
 
@@ -3058,7 +3098,7 @@ def confirm_payment_atomic(
             (target_iss_status, pnr_code, txn_ref, payment_method, now_iso, idem_key, booking_ref),
         )
         cursor.execute(
-            "UPDATE reservations SET status = 'CONFIRMED', payment_ref = ? WHERE booking_reference = ?",
+            "UPDATE reservations SET status = 'CONFIRMED', payment_ref = ? WHERE booking_reference = ? AND status IN ('PENDING_PAYMENT', 'HELD', 'LOCKED')",
             (txn_ref, booking_ref),
         )
         cursor.execute(
@@ -3100,7 +3140,8 @@ def confirm_payment_atomic(
             SELECT s.column, s.row, s.type
             FROM reservations r
             JOIN seats s ON r.id_seat = s.id
-            WHERE r.booking_reference = ? AND r.id_flight = ?
+            WHERE r.booking_reference = ? AND r.id_flight = ? AND r.status = 'CONFIRMED'
+            ORDER BY r.id ASC
             """,
             (booking_ref, booking["id_flight"]),
         ).fetchall()
@@ -3223,8 +3264,10 @@ def get_ticket_data(ref_or_pnr: str, ticket_id: int = None):
         FROM reservations r
         JOIN seats s ON r.id_seat = s.id
         WHERE r.booking_reference = ? AND r.id_flight = ?
+          AND (? IN ('CANCELLED', 'EXPIRED', 'REFUNDED') OR r.status != 'CANCELLED')
+        ORDER BY r.id ASC
         """,
-        (b["booking_reference"], b["id_flight"]),
+        (b["booking_reference"], b["id_flight"], b["status"]),
     ).fetchall()
 
     is_dom = (b["depCountry"] == "Bangladesh" and b["arrCountry"] == "Bangladesh")

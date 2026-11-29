@@ -277,17 +277,33 @@
         (p.type === 'child' ? rules.child.ratePct : (p.hasOwnSeat ? rules.infant.seatedRatePct : rules.infant.lapRatePct))
       );
       const seatBadge = !p.hasOwnSeat
-        ? `<span class="fly-badge">Lap (Shared Adult Seat)</span>`
+        ? `<span class="fly-badge">Lap Infant – No Separate Seat</span>`
         : (seat
           ? `<span class="fly-badge fly-badge-success">${esc(seat.code)} &bull; ${esc(seat.seatClass || String(seat.type).toUpperCase())}</span>`
           : `<span class="fly-badge fly-badge-warning">Unassigned</span>`);
 
+      const ticketAmt = pf ? Number(pf.ticketFare || 0) : 0;
+      const lapAmt = pf ? Number(pf.lapFee || 0) : 0;
       const finalStr = pf
         ? formatTaka(pf.finalFare)
         : (p.hasOwnSeat && !seat ? '৳0 (Select Seat)' : '--');
 
       const baseStr = pf ? formatTaka(pf.baseFare) : (seat ? formatTaka(seat.baseFare) : '৳0');
       const dobCheck = validateSlotDob(p);
+      const infantOptHtml = p.type === 'infant' ? `
+        <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">
+          <label style="font-size:0.72rem;color:var(--text-muted);font-weight:600;">Travel Option:</label>
+          <select class="fly-select pax-infant-mode" data-pax-idx="${idx}" aria-label="Infant travel option" style="padding:3px 8px;font-size:0.74rem;height:28px;width:auto;">
+            <option value="lap" ${!p.hasOwnSeat ? 'selected' : ''}>B. Lap Infant (10% Lap Fee • No Separate Seat)</option>
+            <option value="seated" ${p.hasOwnSeat ? 'selected' : ''}>A. Separate Seat (50% Fare • Lap Fee ৳0)</option>
+          </select>
+        </div>` : '';
+
+      const rateDetailLine = p.type === 'infant'
+        ? (p.hasOwnSeat
+          ? `Base: ${baseStr} &bull; Infant Fare: <strong>${ratePct}%</strong> (${formatTaka(ticketAmt)}) &bull; Lap Fee: <strong>৳0</strong>${pf && pf.seatSelectionFee > 0 ? ` &bull; Seat Fee: ${formatTaka(pf.seatSelectionFee)}` : ''}`
+          : `Base: ${baseStr} &bull; Ticket Fare: <strong>৳0</strong> &bull; Lap Fee (${ratePct}%): <strong>${formatTaka(lapAmt)}</strong>`)
+        : `Base: ${baseStr} &bull; Rate: <strong>${ratePct}%</strong>${pf && pf.seatSelectionFee > 0 ? ` &bull; Seat Fee: ${formatTaka(pf.seatSelectionFee)}` : ''}`;
 
       return `
         <div class="pax-assign-card" data-slot-idx="${idx}" style="padding:9px 10px;border-radius:8px;border:1px solid ${isActive ? 'var(--accent-primary)' : 'var(--border-subtle)'};background:var(--bg-primary, #fff);font-size:0.8rem;">
@@ -301,9 +317,10 @@
               ${p.hasOwnSeat ? `<button type="button" class="fly-btn ${isActive ? 'fly-btn-primary' : 'fly-btn-outline'} btn-focus-pax" data-pax-idx="${idx}" style="padding:2px 8px;font-size:0.72rem;">${seat ? (isActive ? 'Assigning' : 'Change') : (isActive ? 'Selecting...' : 'Assign')}</button>` : ''}
             </div>
           </div>
+          ${infantOptHtml}
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px;color:var(--text-muted);font-size:0.74rem;flex-wrap:wrap;">
-            <span>Base: ${baseStr} &bull; Rate: <strong>${ratePct}%</strong>${pf && pf.seatSelectionFee > 0 ? ` &bull; Seat Fee: ${formatTaka(pf.seatSelectionFee)}` : ''}</span>
-            <strong style="color:var(--accent-primary);">Final: ${finalStr}</strong>
+            <span>${rateDetailLine}</span>
+            <strong style="color:var(--accent-primary);">Amount: ${finalStr}</strong>
           </div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
             <label style="font-size:0.72rem;color:var(--text-muted);">DOB Check:</label>
@@ -312,6 +329,38 @@
           </div>
         </div>`;
     }).join('');
+
+    box.querySelectorAll('.pax-infant-mode').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.getAttribute('data-pax-idx'));
+        const pax = state.passengers[idx];
+        if (!pax || pax.type !== 'infant') return;
+        const wantsSeat = (sel.value === 'seated');
+        pax.hasOwnSeat = wantsSeat;
+        if (!wantsSeat) {
+          pax.seatId = null;
+        } else {
+          state.activePaxIndex = idx;
+        }
+        // Re-order infants so seatedInfants count stays consistent while preserving this slot's choice
+        const infants = state.passengers.filter(x => x.type === 'infant');
+        const seatedList = infants.filter(x => x.hasOwnSeat);
+        const lapList = infants.filter(x => !x.hasOwnSeat);
+        const orderedInfants = seatedList.concat(lapList);
+        state.seatedInfants = seatedList.length;
+        state.passengers = state.passengers
+          .filter(x => x.type !== 'infant')
+          .concat(orderedInfants)
+          .map((x, nIdx) => Object.assign({}, x, { passengerIndex: nIdx + 1 }));
+        if (wantsSeat) {
+          const newIdx = state.passengers.findIndex(x => x.type === 'infant' && x.hasOwnSeat && x.seatId == null);
+          if (newIdx >= 0) state.activePaxIndex = newIdx;
+        }
+        updateTravellersUI();
+        renderSeatGrid();
+        updateSelectionSummary(true);
+      });
+    });
 
     box.querySelectorAll('.btn-focus-pax').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -608,15 +657,21 @@
 
       const tbody = document.getElementById('fareSummaryTableBody');
       if (tbody && Array.isArray(fb.passengerFares)) {
-        tbody.innerHTML = fb.passengerFares.map(pf => `
+        tbody.innerHTML = fb.passengerFares.map(pf => {
+          const isLap = (pf.passengerType === 'infant' && !pf.hasOwnSeat);
+          const seatCell = isLap ? 'Not Assigned' : `${esc(pf.seatCode)} (${esc(pf.seatClass)})`;
+          const ticketStr = isLap ? '৳0' : `${formatTaka(pf.ticketFare)} (${pf.fareRatePct}%)`;
+          const lapStr = isLap ? `${formatTaka(pf.lapFee)} (${pf.lapFeePct || 10}%)` : '৳0';
+          return `
           <tr style="border-bottom:1px solid var(--border-subtle);">
             <td style="padding:5px 3px;"><strong>${esc(pf.label)}</strong></td>
-            <td style="padding:5px 3px;font-family:var(--font-mono);">${esc(pf.seatCode)}</td>
-            <td style="padding:5px 3px;">${esc(pf.seatClass)}</td>
-            <td style="padding:5px 3px;text-align:right;">${formatTaka(pf.baseFare)}</td>
-            <td style="padding:5px 3px;text-align:right;">${pf.fareRatePct}%</td>
+            <td style="padding:5px 3px;">${esc(pf.travelType || (isLap ? 'Lap Infant' : 'Seat'))}</td>
+            <td style="padding:5px 3px;">${seatCell}</td>
+            <td style="padding:5px 3px;text-align:right;">${ticketStr}</td>
+            <td style="padding:5px 3px;text-align:right;">${lapStr}</td>
             <td style="padding:5px 3px;text-align:right;font-weight:700;">${formatTaka(pf.finalFare)}</td>
-          </tr>`).join('');
+          </tr>`;
+        }).join('');
       }
 
       const newTotal = Number(fb.totalPayable || 0);
@@ -629,8 +684,15 @@
       document.getElementById('fareAdultTotalVal').textContent = formatTaka(fb.adultTotal || 0);
       document.getElementById('fareChildTotalVal').textContent = formatTaka(fb.childTotal || 0);
       document.getElementById('fareChildTotalRow').classList.toggle('is-hidden', Number(fb.childTotal || 0) <= 0 && state.children === 0);
+      const seatInfEl = document.getElementById('fareInfantSeatTotalVal');
+      const seatInfRow = document.getElementById('fareInfantSeatTotalRow');
+      if (seatInfEl) seatInfEl.textContent = formatTaka(fb.infantSeatTotal || 0);
+      if (seatInfRow) seatInfRow.classList.toggle('is-hidden', Number(fb.infantSeatTotal || 0) <= 0 && state.seatedInfants === 0);
+      const lapFeeEl = document.getElementById('fareLapFeeTotalVal');
+      const lapFeeRow = document.getElementById('fareLapFeeTotalRow');
+      if (lapFeeEl) lapFeeEl.textContent = formatTaka(fb.lapFeeTotal || 0);
+      if (lapFeeRow) lapFeeRow.classList.toggle('is-hidden', Number(fb.lapFeeTotal || 0) <= 0 && (state.infants - state.seatedInfants) <= 0);
       document.getElementById('fareInfantTotalVal').textContent = formatTaka(fb.infantTotal || 0);
-      document.getElementById('fareInfantTotalRow').classList.toggle('is-hidden', Number(fb.infantTotal || 0) <= 0 && state.infants === 0);
       document.getElementById('fareBaseVal').textContent = formatTaka(fb.baseFare || 0);
       document.getElementById('fareSeatFeeVal').textContent = formatTaka(fb.seatSelectionFees != null ? fb.seatSelectionFees : (fb.seatUpgradeFee != null ? fb.seatUpgradeFee : upgradeFee));
       document.getElementById('fareTaxVal').textContent = formatTaka(fb.taxesAndCharges != null ? fb.taxesAndCharges : ((fb.taxes || 0) + (fb.airlineCharges || 0) + (fb.serviceCharges || 0)));
