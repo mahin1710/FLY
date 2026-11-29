@@ -107,7 +107,7 @@ def _build_ticket_page_content(ticket: dict, verify_url: str = None):
             content_cmds.append(f"BT /F1 7.5 Tf 50 {fy} Td ({_pdf_escape(pf_line)}) Tj ET")
             fy -= 11
     content_cmds.extend([
-        f"BT /F1 8 Tf 50 {min(fy, 344)} Td (Issued At (UTC): {_pdf_escape(ticket.get('issuedAt') or 'Pending')}) Tj ET",
+        f"BT /F1 8 Tf 50 {min(fy, 344)} Td (Issued At: {_pdf_escape(ticket.get('issuedAt') or 'Pending')}) Tj ET",
         "0.85 0.88 0.92 RG 1 w 50 330 m 545 330 l S",
     ])
 

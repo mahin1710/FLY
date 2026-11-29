@@ -4,37 +4,85 @@
 {% block title %}FLY Ticket Verification{% endblock %}
 
 {% block breadcrumbs %}
-  {{ render_breadcrumb([
-    {'label': 'Home', 'url': '/'},
-    {'label': 'Ticket Verification', 'url': None}
-  ]) }}
+{{ render_breadcrumb([
+{'label': 'Home', 'url': '/'},
+{'label': 'Ticket Verification', 'url': None}
+]) }}
 {% endblock %}
 
 {% block content %}
+{% set r = initial_result or {} %}
+{% set v = (r.get('verdict') or 'INVALID') | upper %}
+{% set ci = (r.get('checkinStatus') or '') | upper %}
+{% if v == 'USED' or ci == 'FLY_CHECKED_IN' %}
+  {% set init_badge = 'ALREADY CHECKED IN' %}
+  {% set init_cls = 'fly-badge-warning' %}
+  {% set banner_style = 'background: rgba(245, 158, 11, 0.14); border-color: #d97706; color: #92400e;' %}
+{% elif v in ('VALID_ISSUED', 'PARTIALLY_USED') %}
+  {% set init_badge = 'VALID TICKET' %}
+  {% set init_cls = 'fly-badge-success' %}
+  {% set banner_style = 'background: rgba(16, 185, 129, 0.12); border-color: #10b981; color: #065f46;' %}
+{% elif 'PENDING' in v or v in ('AWAITING_ISSUANCE', 'UNDER_REVIEW') %}
+  {% set init_badge = 'PAYMENT PENDING' %}
+  {% set init_cls = 'fly-badge-warning' %}
+  {% set banner_style = 'background: rgba(245, 158, 11, 0.14); border-color: #d97706; color: #92400e;' %}
+{% else %}
+  {% set init_badge = 'CANCELLED' if v == 'CANCELLED' else ('REFUNDED' if v == 'REFUNDED' else 'INVALID TICKET') %}
+  {% set init_cls = 'fly-badge-danger' %}
+  {% set banner_style = 'background: rgba(239, 68, 68, 0.12); border-color: #dc2626; color: #991b1b;' %}
+{% endif %}
+
 <div class="fly-container fly-page-section" id="verifyApp" data-token="{{ token }}">
   <div class="fly-card" style="max-width: 680px; margin: 16px auto; padding: 24px;">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+    <div
+      style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
       <div style="display: flex; align-items: center; gap: 10px;">
         <img src="/images/fly_icon.svg" alt="FLY Logo" width="32" height="32" style="border-radius: 6px;">
         <div>
           <div style="font-size: 0.74rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;">
             FLY Cryptographic Verification
           </div>
-          <h1 style="margin: 4px 0 0; font-size: 1.35rem;" id="vHeadline">Verifying Ticket...</h1>
+          <h1 style="margin: 4px 0 0; font-size: 1.35rem;" id="vHeadline">{{ r.get('headline') or init_badge }}</h1>
         </div>
       </div>
-      <span id="vBadge" class="fly-badge">Checking Server...</span>
+      <span id="vBadge" class="fly-badge {{ init_cls }}">{{ init_badge }}</span>
     </div>
 
-    <div id="vStatusBanner" style="padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-secondary); margin-bottom: 16px; font-size: 0.92rem;">
-      Contacting FLY verification server...
+    <div id="vStatusBanner" style="padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border-subtle); {{ banner_style }} margin-bottom: 16px; font-size: 0.92rem;">
+      {% if r.get('bookingReference') %}
+        <strong>{{ r.get('headline') or init_badge }}</strong>
+        {% if r.get('testFixtureBadge') %} &bull; <span class="fly-badge fly-badge-warning">{{ r.get('testFixtureBadge') }}</span>{% endif %}
+        <div style="margin-top:4px;font-size:0.84rem;">{{ r.get('reason') or r.get('checkinLabel') or '' }}</div>
+      {% else %}
+        {{ r.get('reason') or 'This ticket could not be verified against FLY issuance records.' }}
+      {% endif %}
     </div>
 
-    <div id="vBody" style="display: grid; gap: 12px; font-size: 0.94rem;"></div>
+    <div id="vBody" style="display: grid; gap: 12px; font-size: 0.94rem;">
+      {% if r.get('bookingReference') %}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;">
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">FLY BOOKING REF</div><strong style="font-family:var(--font-mono);">{{ r.get('bookingReference') }}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">MASKED PASSENGER</div><strong>{{ r.get('maskedPassengerName') }}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">AIRLINE &amp; FLIGHT</div><strong>{{ r.get('airlineName') }} ({{ r.get('flightNumber') }})</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">ROUTE</div><strong>{{ r.get('depCity') }} ({{ r.get('depIATA') }}) ➔ {{ r.get('arrCity') }} ({{ r.get('arrIATA') }})</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">DEPARTURE DATE</div><strong>{{ r.get('departureDateTime') }}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">SEAT NUMBER(S)</div><strong>{{ r.get('seatCodes') or 'Assigned' }}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">ISSUANCE STATUS</div><strong>{{ r.get('issuanceStatus') }}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">E-TICKET NO.</div><strong style="font-family:var(--font-mono);">{{ r.get('ticketNumber') }}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">VERIFIED AT (LOCAL TIME)</div><strong>{{ r.get('verifiedAt') }}</strong></div>
+      </div>
+      <div style="padding:10px 12px;border-radius:8px;background:var(--bg-secondary);font-size:0.84rem;display:grid;gap:4px;">
+        <div><strong>FLY Check-In Status:</strong> {{ r.get('checkinLabel') }} &bull; <strong>Public Scans:</strong> {{ r.get('publicScanCount') or 1 }}</div>
+        <div><strong>Authority:</strong> {{ r.get('verificationAuthority') or 'FLY Record Verification' }}</div>
+      </div>
+      {% endif %}
+    </div>
 
     <!-- Staff-Only Check-In Panel (shown only to authenticated airline/system admins) -->
-    <div id="vStaffPanel" class="is-hidden" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle);">
-      <div style="font-size: 0.78rem; text-transform: uppercase; font-weight: 700; color: var(--text-muted); margin-bottom: 8px;">
+    <div id="vStaffPanel" class="is-hidden"
+      style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle);">
+      <div
+        style="font-size: 0.78rem; text-transform: uppercase; font-weight: 700; color: var(--text-muted); margin-bottom: 8px;">
         Authorized FLY Staff Workflow
       </div>
       <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
@@ -44,15 +92,18 @@
       <div id="vStaffResult" class="fly-alert is-hidden" style="margin-top: 10px;"></div>
     </div>
 
-    <div style="margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: var(--text-muted);">
+    <div
+      style="margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: var(--text-muted);">
       <span>Public verification is read-only &amp; does not consume airport boarding coupons.</span>
-      <button type="button" id="btnRetryVerify" class="fly-btn fly-btn-outline" style="padding: 4px 10px; font-size: 0.76rem;">Re-Verify Live Status</button>
+      <button type="button" id="btnRetryVerify" class="fly-btn fly-btn-outline"
+        style="padding: 4px 10px; font-size: 0.76rem;">Re-Verify Live Status</button>
     </div>
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+<script id="initialVerifyJson" type="application/json">{{ (initial_result or {}) | tojson }}</script>
 <script>
 (function () {
   const token = document.getElementById('verifyApp').getAttribute('data-token');
@@ -63,40 +114,99 @@
   const staffPanel = document.getElementById('vStaffPanel');
   const btnStaffCheckin = document.getElementById('btnStaffCheckin');
   const staffResult = document.getElementById('vStaffResult');
-  const esc = s => window.FlyApi ? window.FlyApi.escapeHtml(s) : String(s || '');
+  const esc = s => window.FlyApi ? window.FlyApi.escapeHtml(s) : String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  function formatBadgeLabel(verdict, checkinStatus) {
-    const v = String(verdict || '').toUpperCase();
-    const ci = String(checkinStatus || '').toUpperCase();
-    if (v === 'USED' || ci === 'FLY_CHECKED_IN') return { text: 'ALREADY CHECKED IN', kind: 'warning' };
-    if (v === 'VALID_ISSUED' || v === 'PARTIALLY_USED') return { text: 'VALID TICKET', kind: 'success' };
-    if (v === 'CANCELLED') return { text: 'CANCELLED', kind: 'danger' };
-    if (v === 'REFUNDED') return { text: 'REFUNDED', kind: 'danger' };
-    if (v.includes('PENDING') || v === 'AWAITING_ISSUANCE' || v === 'UNDER_REVIEW') return { text: 'PAYMENT PENDING', kind: 'warning' };
-    return { text: 'INVALID TICKET', kind: 'danger' };
-  }
+    function formatBadgeLabel(verdict, checkinStatus) {
+      const v = String(verdict || '').toUpperCase();
+      const ci = String(checkinStatus || '').toUpperCase();
+      if (v === 'USED' || ci === 'FLY_CHECKED_IN') return { text: 'ALREADY CHECKED IN', kind: 'warning' };
+      if (v === 'VALID_ISSUED' || v === 'PARTIALLY_USED') return { text: 'VALID TICKET', kind: 'success' };
+      if (v === 'CANCELLED') return { text: 'CANCELLED', kind: 'danger' };
+      if (v === 'REFUNDED') return { text: 'REFUNDED', kind: 'danger' };
+      if (v.includes('PENDING') || v === 'AWAITING_ISSUANCE' || v === 'UNDER_REVIEW') return { text: 'PAYMENT PENDING', kind: 'warning' };
+      return { text: 'INVALID TICKET', kind: 'danger' };
+    }
 
-  function setVerdictStyle(kind) {
-    if (kind === 'success') {
-      badge.className = 'fly-badge fly-badge-success';
-      banner.style.background = 'rgba(16, 185, 129, 0.12)';
-      banner.style.borderColor = '#10b981';
-      banner.style.color = '#065f46';
-    } else if (kind === 'warning') {
-      badge.className = 'fly-badge fly-badge-warning';
-      banner.style.background = 'rgba(245, 158, 11, 0.14)';
-      banner.style.borderColor = '#d97706';
-      banner.style.color = '#92400e';
-    } else {
-      badge.className = 'fly-badge fly-badge-danger';
-      banner.style.background = 'rgba(239, 68, 68, 0.12)';
-      banner.style.borderColor = '#dc2626';
-      banner.style.color = '#991b1b';
+    function setVerdictStyle(kind) {
+      if (kind === 'success') {
+        badge.className = 'fly-badge fly-badge-success';
+        banner.style.background = 'rgba(16, 185, 129, 0.12)';
+        banner.style.borderColor = '#10b981';
+        banner.style.color = '#065f46';
+      } else if (kind === 'warning') {
+        badge.className = 'fly-badge fly-badge-warning';
+        banner.style.background = 'rgba(245, 158, 11, 0.14)';
+        banner.style.borderColor = '#d97706';
+        banner.style.color = '#92400e';
+      } else {
+        badge.className = 'fly-badge fly-badge-danger';
+        banner.style.background = 'rgba(239, 68, 68, 0.12)';
+        banner.style.borderColor = '#dc2626';
+        banner.style.color = '#991b1b';
+      }
+    }
+
+  function renderVerificationData(res, isOk) {
+    const verdict = String(res.verdict || (isOk ? 'VALID_ISSUED' : 'INVALID')).toUpperCase();
+    const badgeInfo = formatBadgeLabel(verdict, res.checkinStatus);
+    headlineEl.textContent = res.headline || badgeInfo.text;
+    badge.textContent = badgeInfo.text;
+    setVerdictStyle(badgeInfo.kind);
+
+    if (!res.bookingReference) {
+      banner.textContent = res.reason || 'This ticket could not be verified against FLY issuance records.';
+      body.innerHTML = '';
+      return;
+    }
+
+    banner.innerHTML = `
+      <strong>${esc(res.headline)}</strong>
+      ${res.testFixtureBadge ? ` &bull; <span class="fly-badge fly-badge-warning">${esc(res.testFixtureBadge)}</span>` : ''}
+      <div style="margin-top:4px;font-size:0.84rem;">${esc(res.reason || res.checkinLabel || '')}</div>
+    `;
+
+    const segHtml = (res.segments || []).map((s, idx) => `
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;font-size:0.84rem;">
+        <span>Seg ${idx + 1}: <strong>${esc(s.origin_iata)} ➔ ${esc(s.dest_iata)}</strong> (${esc(s.dep_datetime)})</span>
+        <span class="fly-badge">${esc(s.coupon_status || 'OPEN')}</span>
+      </div>
+    `).join('');
+
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;">
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">FLY BOOKING REF</div><strong style="font-family:var(--font-mono);">${esc(res.bookingReference)}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">MASKED PASSENGER</div><strong>${esc(res.maskedPassengerName)}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">AIRLINE &amp; FLIGHT</div><strong>${esc(res.airlineName)} (${esc(res.flightNumber)})</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">ROUTE</div><strong>${esc(res.depCity)} (${esc(res.depIATA)}) ➔ ${esc(res.arrCity)} (${esc(res.arrIATA)})</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">DEPARTURE DATE</div><strong>${esc(res.departureDateTime)}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">SEAT NUMBER(S)</div><strong>${esc(res.seatCodes || 'Assigned')}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">ISSUANCE STATUS</div><strong>${esc(res.issuanceStatus)}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">E-TICKET NO.</div><strong style="font-family:var(--font-mono);">${esc(res.ticketNumber)}</strong></div>
+        <div><div style="font-size:0.74rem;color:var(--text-muted);">VERIFIED AT (LOCAL TIME)</div><strong>${esc(res.verifiedAt)}</strong></div>
+      </div>
+      <div style="padding:10px 12px;border-radius:8px;background:var(--bg-secondary);font-size:0.84rem;display:grid;gap:4px;">
+        <div><strong>FLY Check-In Status:</strong> ${esc(res.checkinLabel)} &bull; <strong>Public Scans:</strong> ${Number(res.publicScanCount || 1)}</div>
+        <div><strong>Authority:</strong> ${esc(res.verificationAuthority || 'FLY Record Verification')}</div>
+      </div>
+      ${segHtml ? `<div style="display:grid;gap:6px;"><div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Coupon Segments</div>${segHtml}</div>` : ''}
+    `;
+
+    const user = window.FlyApi ? window.FlyApi.getUser() : null;
+    const role = String((user && user.role) || '').toUpperCase();
+    if (['AIRLINE_ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(role) && res.valid) {
+      staffPanel.classList.remove('is-hidden');
+      if (res.checkinStatus === 'FLY_CHECKED_IN') {
+        btnStaffCheckin.disabled = true;
+        btnStaffCheckin.textContent = 'Already Checked In (FLY)';
+        document.getElementById('vStaffCheckinNote').textContent = `Checked in at ${res.checkedInAt || '--'}.`;
+      } else {
+        btnStaffCheckin.disabled = false;
+        btnStaffCheckin.textContent = 'Confirm FLY Check-In';
+      }
     }
   }
 
   async function runVerification() {
-    body.innerHTML = '';
     try {
       const resp = await fetch('/api/tickets/verify/' + encodeURIComponent(token) + '?source=PUBLIC_MOBILE', {
         method: 'GET',
@@ -104,93 +214,45 @@
         headers: { 'Accept': 'application/json' }
       });
       const res = await resp.json();
-      const verdict = String(res.verdict || (resp.ok ? 'VALID_ISSUED' : 'INVALID')).toUpperCase();
-      const badgeInfo = formatBadgeLabel(verdict, res.checkinStatus);
-      headlineEl.textContent = res.headline || badgeInfo.text;
-      badge.textContent = badgeInfo.text;
-      setVerdictStyle(badgeInfo.kind);
-
-      if (!res.bookingReference) {
-        banner.textContent = res.reason || 'This ticket could not be verified against FLY issuance records.';
-        return;
-      }
-
-      banner.innerHTML = `
-        <strong>${esc(res.headline)}</strong>
-        ${res.testFixtureBadge ? ` &bull; <span class="fly-badge fly-badge-warning">${esc(res.testFixtureBadge)}</span>` : ''}
-        <div style="margin-top:4px;font-size:0.84rem;">${esc(res.reason || res.checkinLabel || '')}</div>
-      `;
-
-      const segHtml = (res.segments || []).map((s, idx) => `
-        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;font-size:0.84rem;">
-          <span>Seg ${idx + 1}: <strong>${esc(s.origin_iata)} ➔ ${esc(s.dest_iata)}</strong> (${esc(s.dep_datetime)})</span>
-          <span class="fly-badge">${esc(s.coupon_status || 'OPEN')}</span>
-        </div>
-      `).join('');
-
-      body.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;">
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">FLY BOOKING REF</div><strong style="font-family:var(--font-mono);">${esc(res.bookingReference)}</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">MASKED PASSENGER</div><strong>${esc(res.maskedPassengerName)}</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">AIRLINE &amp; FLIGHT</div><strong>${esc(res.airlineName)} (${esc(res.flightNumber)})</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">ROUTE</div><strong>${esc(res.depCity)} (${esc(res.depIATA)}) ➔ ${esc(res.arrCity)} (${esc(res.arrIATA)})</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">DEPARTURE DATE</div><strong>${esc(res.departureDateTime)}</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">SEAT NUMBER(S)</div><strong>${esc(res.seatCodes || 'Assigned')}</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">ISSUANCE STATUS</div><strong>${esc(res.issuanceStatus)}</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">E-TICKET NO.</div><strong style="font-family:var(--font-mono);">${esc(res.ticketNumber)}</strong></div>
-          <div><div style="font-size:0.74rem;color:var(--text-muted);">VERIFIED AT (UTC)</div><strong>${esc(res.verifiedAt)}</strong></div>
-        </div>
-        <div style="padding:10px 12px;border-radius:8px;background:var(--bg-secondary);font-size:0.84rem;display:grid;gap:4px;">
-          <div><strong>FLY Check-In Status:</strong> ${esc(res.checkinLabel)} &bull; <strong>Public Scans:</strong> ${Number(res.publicScanCount || 1)}</div>
-          <div><strong>Authority:</strong> ${esc(res.verificationAuthority || 'FLY Record Verification')}</div>
-        </div>
-        ${segHtml ? `<div style="display:grid;gap:6px;"><div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Coupon Segments</div>${segHtml}</div>` : ''}
-      `;
-
-      // Show staff check-in button only if logged in with staff role & ticket is valid
-      const user = window.FlyApi ? window.FlyApi.getUser() : null;
-      const role = String((user && user.role) || '').toUpperCase();
-      if (['AIRLINE_ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(role) && res.valid) {
-        staffPanel.classList.remove('is-hidden');
-        if (res.checkinStatus === 'FLY_CHECKED_IN') {
-          btnStaffCheckin.disabled = true;
-          btnStaffCheckin.textContent = 'Already Checked In (FLY)';
-          document.getElementById('vStaffCheckinNote').textContent = `Checked in at ${res.checkedInAt || '--'}.`;
-        } else {
-          btnStaffCheckin.disabled = false;
-          btnStaffCheckin.textContent = 'Confirm FLY Check-In';
-        }
-      }
+      renderVerificationData(res, resp.ok);
     } catch (err) {
-      // B3 exact offline/unreachable error (never show cached success)
       headlineEl.textContent = 'SERVER UNREACHABLE';
       badge.textContent = 'OFFLINE / UNREACHABLE';
       setVerdictStyle('INVALID');
       banner.textContent = 'FLY verification server is currently unreachable. Please connect to the same network and try again.';
     }
-  }
 
-  btnStaffCheckin.addEventListener('click', async () => {
-    btnStaffCheckin.disabled = true;
-    staffResult.classList.add('is-hidden');
-    try {
-      const r = await window.FlyApi.post('/api/staff/tickets/verify/' + encodeURIComponent(token) + '/checkin', {
-        deviceRef: navigator.userAgent.slice(0, 60)
-      });
-      staffResult.textContent = r.note || 'FLY check-in recorded.';
-      staffResult.className = 'fly-alert fly-alert-success';
-      staffResult.classList.remove('is-hidden');
-      runVerification();
-    } catch (err) {
-      staffResult.textContent = err.message || 'Check-in rejected.';
-      staffResult.className = 'fly-alert fly-alert-danger';
-      staffResult.classList.remove('is-hidden');
-      btnStaffCheckin.disabled = false;
-    }
-  });
+    btnStaffCheckin.addEventListener('click', async () => {
+      btnStaffCheckin.disabled = true;
+      staffResult.classList.add('is-hidden');
+      try {
+        const r = await window.FlyApi.post('/api/staff/tickets/verify/' + encodeURIComponent(token) + '/checkin', {
+          deviceRef: navigator.userAgent.slice(0, 60)
+        });
+        staffResult.textContent = r.note || 'FLY check-in recorded.';
+        staffResult.className = 'fly-alert fly-alert-success';
+        staffResult.classList.remove('is-hidden');
+        runVerification();
+      } catch (err) {
+        staffResult.textContent = err.message || 'Check-in rejected.';
+        staffResult.className = 'fly-alert fly-alert-danger';
+        staffResult.classList.remove('is-hidden');
+        btnStaffCheckin.disabled = false;
+      }
+    });
 
   document.getElementById('btnRetryVerify').addEventListener('click', runVerification);
-  runVerification();
+  try {
+    const ssrEl = document.getElementById('initialVerifyJson');
+    const ssr = ssrEl ? JSON.parse(ssrEl.textContent || '{}') : null;
+    if (ssr && (ssr.verdict || ssr.bookingReference)) {
+      renderVerificationData(ssr, Boolean(ssr.valid));
+    } else {
+      runVerification();
+    }
+  } catch (_) {
+    runVerification();
+  }
 })();
 </script>
 {% endblock %}

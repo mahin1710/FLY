@@ -304,7 +304,7 @@ def verify_ticket_token(
             "verdict": "INVALID",
             "headline": "INVALID TICKET",
             "reason": "Unrecognized or invalid verification credential.",
-            "verifiedAt": now_iso,
+            "verifiedAt": database.format_local_dt(now_iso, include_tz=True),
         }
 
     tok_hash = hash_token(clean_token)
@@ -357,7 +357,7 @@ def verify_ticket_token(
                 "verdict": "INVALID",
                 "headline": "INVALID TICKET",
                 "reason": "Verification credential does not match any active ticket.",
-                "verifiedAt": now_iso,
+                "verifiedAt": database.format_local_dt(now_iso, include_tz=True),
             }
 
         t_status = str(row["ticketStatus"] or "").upper()
@@ -519,7 +519,7 @@ def verify_ticket_token(
             "ticketStatus": t_status,
             "checkinStatus": checkin_status,
             "checkinLabel": checkin_label,
-            "checkedInAt": row["checkedInAt"],
+            "checkedInAt": database.format_local_dt(row["checkedInAt"], include_tz=True) if row["checkedInAt"] else None,
             "segments": segments,
             "isTestTicket": bool(row["isTestTicket"]),
             "testFixtureBadge": "TEST FIXTURE TICKET (NON-LIVE)" if row["isTestTicket"] else None,
@@ -528,7 +528,7 @@ def verify_ticket_token(
                 if Config.FLIGHT_PROVIDER_ACTIVE in ("DEMO_LOCAL", "")
                 else f"Provider Synchronized Verification ({Config.FLIGHT_PROVIDER_ACTIVE})"
             ),
-            "verifiedAt": now_iso,
+            "verifiedAt": database.format_local_dt(now_iso, include_tz=True),
             "publicScanCount": prior_scans + 1,
             "note": "Public QR verification is read-only and does not consume travel entitlement. Not an airline airport boarding pass.",
         }
