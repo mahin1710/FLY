@@ -31,6 +31,7 @@
     <a href="/admin/refunds" data-admin-tab="refunds" class="fly-btn fly-btn-outline">Refund Management</a>
     <a href="/admin/inventory" data-admin-tab="inventory" class="fly-btn fly-btn-outline">Seat Inventory</a>
     <a href="/admin/audit-logs" data-admin-tab="audit-logs" class="fly-btn fly-btn-outline">Audit &amp; QR Logs</a>
+    <a href="/admin/emails" data-admin-tab="emails" class="fly-btn fly-btn-outline">Email Management</a>
     <a href="/admin/settings" data-admin-tab="settings" class="fly-btn fly-btn-outline">Fee Policies, Baggage &amp; Promos</a>
     <a href="/staff/scanner" class="fly-btn fly-btn-outline">Staff QR Scanner</a>
   </nav>
@@ -387,6 +388,76 @@
         <h3 style="margin: 0 0 10px; font-size: 1rem;">Active Policies &amp; Promo Codes</h3>
         <div id="admSettingsOverview" style="display: grid; gap: 10px; font-size: 0.88rem;"></div>
       </div>
+    </div>
+  </section>
+
+  <!-- TAB: EMAIL MANAGEMENT (BREVO SMTP LOGS, DIAGNOSTICS & RETRY) -->
+  <section class="admin-panel is-hidden" data-panel="emails">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px;">
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">TOTAL LOGGED</div><div id="admEmailTotal" style="font-size:1.5rem;font-weight:800;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">SENT</div><div id="admEmailSent" style="font-size:1.5rem;font-weight:800;color:#059669;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">FAILED</div><div id="admEmailFailed" style="font-size:1.5rem;font-weight:800;color:#dc2626;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">PENDING</div><div id="admEmailPending" style="font-size:1.5rem;font-weight:800;color:#d97706;">0</div></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 18px;">
+      <div class="fly-card" style="padding: 18px;">
+        <h2 style="margin: 0 0 8px; font-size: 1.05rem;">Brevo SMTP Transport Status</h2>
+        <div id="admSmtpStatusBox" style="font-size: 0.88rem; color: var(--text-muted);">Loading transport metadata...</div>
+      </div>
+      <div class="fly-card" style="padding: 18px;">
+        <h2 style="margin: 0 0 8px; font-size: 1.05rem;">Send Diagnostic Test Email</h2>
+        <form id="admTestEmailForm" style="display: grid; gap: 10px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <input type="email" id="admTestEmailRecipient" class="fly-input" placeholder="recipient@example.com" required>
+            <input type="text" id="admTestEmailNote" class="fly-input" placeholder="Optional diagnostic note">
+          </div>
+          <button type="submit" id="btnAdmSendTestEmail" class="fly-btn fly-btn-primary">Send Test Email</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; overflow-x: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">Transactional Email History</h2>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <input type="text" id="admEmailSearch" class="fly-input" placeholder="Search PNR, Ref, or Email..." style="width: 220px;">
+          <select id="admEmailTypeFilter" class="fly-select">
+            <option value="">All Email Types</option>
+          </select>
+          <select id="admEmailStatusFilter" class="fly-select">
+            <option value="">All Statuses</option>
+            <option value="SENT">SENT</option>
+            <option value="FAILED">FAILED</option>
+            <option value="PENDING">PENDING</option>
+            <option value="PROCESSING">PROCESSING</option>
+          </select>
+          <button type="button" id="btnAdmEmailFilter" class="fly-btn fly-btn-outline">Apply</button>
+        </div>
+      </div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Timestamp</th>
+            <th style="padding: 8px;">Type</th>
+            <th style="padding: 8px;">Recipient</th>
+            <th style="padding: 8px;">PNR / Ref</th>
+            <th style="padding: 8px;">Attach</th>
+            <th style="padding: 8px;">Status</th>
+            <th style="padding: 8px;">Attempts</th>
+            <th style="padding: 8px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admEmailsBody"></tbody>
+      </table>
+    </div>
+
+    <div id="admEmailDetailCard" class="fly-card is-hidden" style="padding: 20px; margin-top: 18px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:1.05rem;">Email Delivery Detail <span id="admEmailDetailId" class="fly-badge"></span></h3>
+        <button type="button" id="btnCloseEmailDetail" class="fly-btn fly-btn-outline" style="padding:4px 10px;">Close</button>
+      </div>
+      <div id="admEmailDetailContent" style="font-size:0.88rem;"></div>
     </div>
   </section>
 </div>

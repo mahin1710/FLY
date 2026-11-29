@@ -84,6 +84,7 @@
       else if (tab === 'refunds') await loadRefundManagement();
       else if (tab === 'inventory') await loadInventoryTab();
       else if (tab === 'audit-logs') await loadAuditLogs();
+      else if (tab === 'emails') await loadEmailsDashboard();
       else if (tab === 'settings') await loadSettings();
     } catch (err) {
       showAlert(err.message || 'Failed to load admin data.', true);
@@ -640,6 +641,131 @@
         loadSettings();
       } catch (err) {
         showAlert(err.message, true);
+      }
+    });
+  }
+
+  async function loadEmailsDashboard() {
+    const q = (document.getElementById('admEmailSearch')?.value || '').trim();
+    const emailType = (document.getElementById('admEmailTypeFilter')?.value || '').trim();
+    const status = (document.getElementById('admEmailStatusFilter')?.value || '').trim();
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (emailType) params.set('emailType', emailType);
+    if (status) params.set('status', status);
+
+    const res = await window.FlyApi.get('/api/admin/emails' + (params.toString() ? ('?' + params.toString()) : ''));
+    const stats = res.stats || {};
+    document.getElementById('admEmailTotal').textContent = String(stats.total || 0);
+    document.getElementById('admEmailSent').textContent = String(stats.sentCount || 0);
+    document.getElementById('admEmailFailed').textContent = String(stats.failedCount || 0);
+    document.getElementById('admEmailPending').textContent = String(stats.pendingCount || 0);
+
+    const typeSel = document.getElementById('admEmailTypeFilter');
+    if (typeSel && typeSel.options.length <= 1 && Array.isArray(res.emailTypes)) {
+      res.emailTypes.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = t;
+        typeSel.appendChild(opt);
+      });
+      if (emailType) typeSel.value = emailType;
+    }
+
+    const smtp = res.smtpStatus || {};
+    const statusBox = document.getElementById('admSmtpStatusBox');
+    if (statusBox) {
+      statusBox.innerHTML =
+        `<div><strong>Provider:</strong> ${esc(smtp.provider || 'BREVO_SMTP')} &nbsp; ` +
+        `<span class="fly-badge ${smtp.configured ? 'fly-badge-success' : 'fly-badge-danger'}">${smtp.configured ? 'CONFIGURED' : 'NOT CONFIGURED'}</span></div>` +
+        `<div style="margin-top:6px;"><strong>Host:</strong> ${esc(smtp.host || '--')}:${esc(smtp.port || 587)} (${esc(smtp.encryption || 'STARTTLS')})</div>` +
+        `<div><strong>Sender:</strong> ${esc(smtp.fromName || 'FLY Flight Booking')} &lt;${esc(smtp.fromEmail || '--')}&gt;</div>`;
+    }
+
+    const tbody = document.getElementById('admEmailsBody');
+    const list = res.emails || [];
+    tbody.innerHTML = list.map(e => {
+      const stCls = e.status === 'SENT' ? 'fly-badge-success' : (e.status === 'FAILED' ? 'fly-badge-danger' : '');
+      const attachTags = [e.has_pdf_attachment ? 'PDF' : '', e.has_qr_attachment ? 'QR' : ''].filter(Boolean).join(' + ') || '—';
+      return `<tr style="border-bottom:1px solid var(--border-subtle);">
+        <td style="padding:8px;white-space:nowrap;">${esc(e.created_at || '--')}</td>
+        <td style="padding:8px;"><span class="fly-badge">${esc(e.email_type)}</span></td>
+        <td style="padding:8px;">${esc(e.recipient_email)}<div style="font-size:0.75rem;color:var(--text-muted);">${esc(e.subject || '')}</div></td>
+        <td style="padding:8px;"><strong>${esc(e.pnr_code || '--')}</strong><div style="font-size:0.75rem;color:var(--text-muted);">${esc(e.booking_reference || '--')}</div></td>
+        <td style="padding:8px;">${esc(attachTags)}</td>
+        <td style="padding:8px;"><span class="fly-badge ${stCls}">${esc(e.status)}</span></td>
+        <td style="padding:8px;">${Number(e.attempt_count || 0)}</td>
+        <td style="padding:8px;display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="fly-btn fly-btn-outline adm-email-view" data-eid="${e.id}" style="padding:4px 8px;font-size:0.76rem;">Details</button>
+          ${e.status === 'FAILED' ? `<button type="button" class="fly-btn fly-btn-primary adm-email-retry" data-eid="${e.id}" style="padding:4px 8px;font-size:0.76rem;">Retry</button>` : ''}
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" style="padding:14px;color:var(--text-muted);">No email logs match the current filter.</td></tr>';
+
+    tbody.querySelectorAll('.adm-email-view').forEach(b => {
+      b.addEventListener('click', () => inspectEmailLog(b.getAttribute('data-eid')));
+    });
+    tbody.querySelectorAll('.adm-email-retry').forEach(b => {
+      b.addEventListener('click', () => retryEmailLog(b.getAttribute('data-eid'), b));
+    });
+  }
+
+  async function inspectEmailLog(logId) {
+    const res = await window.FlyApi.get(`/api/admin/emails/${logId}`);
+    const e = res.email || {};
+    const card = document.getElementById('admEmailDetailCard');
+    document.getElementById('admEmailDetailId').textContent = `#${e.id} (${e.status})`;
+    const body = document.getElementById('admEmailDetailContent');
+    body.innerHTML =
+      `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px;">` +
+        `<div><strong>Recipient:</strong> ${esc(e.recipient_email)}</div>` +
+        `<div><strong>Type:</strong> ${esc(e.email_type)}</div>` +
+        `<div><strong>PNR / Booking:</strong> ${esc(e.pnr_code || '--')} / ${esc(e.booking_reference || '--')}</div>` +
+        `<div><strong>Provider Message ID:</strong> <code>${esc(e.provider_message_id || 'N/A')}</code></div>` +
+        `<div><strong>Attempts:</strong> ${Number(e.attempt_count || 0)}</div>` +
+        `<div><strong>Sent At:</strong> ${esc(e.sent_at || '--')}</div>` +
+      `</div>` +
+      `<div style="margin-bottom:8px;"><strong>Subject:</strong> ${esc(e.subject || '')}</div>` +
+      (e.last_error ? `<div class="fly-alert fly-alert-danger" style="margin-bottom:10px;"><strong>Delivery Error:</strong> ${esc(e.last_error)}</div>` : '') +
+      `<pre style="background:var(--bg-muted,#f8fafc);padding:10px;border-radius:8px;overflow:auto;max-height:220px;font-size:0.78rem;">${esc(JSON.stringify(e.payload || {}, null, 2))}</pre>`;
+    card.classList.remove('is-hidden');
+  }
+
+  async function retryEmailLog(logId, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const res = await window.FlyApi.post(`/api/admin/emails/${logId}/retry`, {});
+      showAlert(res.success ? `Email #${logId} delivered on retry.` : `Retry failed for email #${logId}.`, !res.success);
+      await loadEmailsDashboard();
+    } catch (err) {
+      showAlert(err.message || 'Retry failed.', true);
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  const emailFilterBtn = document.getElementById('btnAdmEmailFilter');
+  if (emailFilterBtn) emailFilterBtn.addEventListener('click', loadEmailsDashboard);
+  const emailSearchEl = document.getElementById('admEmailSearch');
+  if (emailSearchEl) emailSearchEl.addEventListener('keydown', e => { if (e.key === 'Enter') loadEmailsDashboard(); });
+  const closeEmailBtn = document.getElementById('btnCloseEmailDetail');
+  if (closeEmailBtn) closeEmailBtn.addEventListener('click', () => document.getElementById('admEmailDetailCard').classList.add('is-hidden'));
+
+  const testEmailForm = document.getElementById('admTestEmailForm');
+  if (testEmailForm) {
+    testEmailForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const recipientEmail = document.getElementById('admTestEmailRecipient').value.trim();
+      const note = document.getElementById('admTestEmailNote').value.trim();
+      const btn = document.getElementById('btnAdmSendTestEmail');
+      btn.disabled = true;
+      try {
+        const res = await window.FlyApi.post('/api/admin/emails/test', { recipientEmail, note });
+        showAlert(res.success ? `Diagnostic test email sent to ${recipientEmail}.` : 'Test email delivery failed.', !res.success);
+        await loadEmailsDashboard();
+      } catch (err) {
+        showAlert(err.message || 'Test email delivery failed.', true);
+      } finally {
+        btn.disabled = false;
       }
     });
   }

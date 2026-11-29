@@ -46,7 +46,40 @@
             <label for="loginPassword" class="fly-label">Password</label>
             <input type="password" id="loginPassword" name="password" class="fly-input" autocomplete="current-password" placeholder="Enter your password" required>
           </div>
+          <div style="display:flex;justify-content:flex-end;margin:-10px 0 14px;">
+            <button type="button" id="openForgotPwBtn" class="fly-btn fly-btn-outline" style="padding:4px 10px;font-size:0.8rem;">Forgot Password?</button>
+          </div>
           <button type="submit" id="loginSubmitBtn" class="fly-btn fly-btn-primary" style="width: 100%; height: 46px;">Sign In</button>
+        </form>
+
+        <!-- Forgot Password Request Form -->
+        <form id="forgotPasswordForm" class="is-hidden" novalidate>
+          <p style="margin:0 0 14px;font-size:0.9rem;color:var(--text-muted);">
+            Enter your account email address or username. We will send a secure single-use link to reset your password.
+          </p>
+          <div class="fly-field" style="margin-bottom: 16px;">
+            <label for="forgotEmailInput" class="fly-label">Email Address or Username</label>
+            <input type="text" id="forgotEmailInput" class="fly-input" placeholder="name@example.com" required>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button type="submit" id="forgotSubmitBtn" class="fly-btn fly-btn-primary" style="flex:1;height:44px;">Send Reset Link</button>
+            <button type="button" id="backToLoginBtn" class="fly-btn fly-btn-outline" style="height:44px;">Back</button>
+          </div>
+        </form>
+
+        <!-- Complete Password Reset Form -->
+        <form id="resetPasswordForm" class="is-hidden" novalidate>
+          <h2 style="margin:0 0 8px;font-size:1.15rem;">Set New Password</h2>
+          <p style="margin:0 0 14px;font-size:0.88rem;color:var(--text-muted);">Choose a strong password (minimum 6 characters).</p>
+          <div class="fly-field" style="margin-bottom: 12px;">
+            <label for="resetNewPw" class="fly-label">New Password</label>
+            <input type="password" id="resetNewPw" class="fly-input" autocomplete="new-password" required>
+          </div>
+          <div class="fly-field" style="margin-bottom: 16px;">
+            <label for="resetConfirmPw" class="fly-label">Confirm New Password</label>
+            <input type="password" id="resetConfirmPw" class="fly-input" autocomplete="new-password" required>
+          </div>
+          <button type="submit" id="resetSubmitBtn" class="fly-btn fly-btn-primary" style="width:100%;height:44px;">Update Password</button>
         </form>
 
         <!-- Registration Form -->
@@ -169,6 +202,27 @@
           </div>
           <button type="submit" class="fly-btn fly-btn-outline">Save Traveler</button>
         </form>
+      </section>
+
+      <section class="fly-card" style="padding: 24px;">
+        <h2 style="margin: 0 0 8px; font-size: 1.15rem;">Email Notification Preferences</h2>
+        <p style="margin: 0 0 14px; color: var(--text-muted); font-size: 0.875rem;">
+          Manage promotional email preferences. Mandatory booking, e-ticket, payment, cancellation, refund, security, and schedule-change notifications always remain active.
+        </p>
+        <div style="display:grid;gap:12px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:8px;opacity:0.85;">
+            <span><strong>Transactional &amp; Flight Security Emails</strong><br><small style="color:var(--text-muted);">Required for e-tickets, receipts &amp; schedule alerts</small></span>
+            <input type="checkbox" checked disabled aria-label="Mandatory transactional emails">
+          </label>
+          <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:8px;cursor:pointer;">
+            <span><strong>Offers &amp; Travel Updates</strong><br><small style="color:var(--text-muted);">Optional promotional fares and travel guides</small></span>
+            <input type="checkbox" id="prefMarketingToggle" checked>
+          </label>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span id="prefVerifyStatus" style="font-size:0.82rem;color:var(--text-muted);">Checking verification...</span>
+            <button type="button" id="saveEmailPrefsBtn" class="fly-btn fly-btn-outline">Save Email Preferences</button>
+          </div>
+        </div>
       </section>
     </div>
   </div>

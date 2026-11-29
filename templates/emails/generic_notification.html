@@ -1,0 +1,27 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 20px; color: #0F172A;">{{ headline }}</h1>
+<p style="margin: 0 0 16px 0; color: #334155;">{{ message_body }}</p>
+{% if details %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 18px; font-size: 13px;">
+  <tr>
+    <td style="padding: 14px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        {% for row in details %}
+        <tr><td style="padding: 4px 0; color: #64748B;">{{ row.label }}</td><td align="right" style="padding: 4px 0; font-weight: 600; color: #0F172A;">{{ row.value }}</td></tr>
+        {% endfor %}
+      </table>
+    </td>
+  </tr>
+</table>
+{% endif %}
+{% if cta_url and cta_label %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ cta_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">{{ cta_label }}</a>
+    </td>
+  </tr>
+</table>
+{% endif %}
+{% endblock %}

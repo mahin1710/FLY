@@ -334,6 +334,10 @@ def api_airline_flight_mutate(flight_id):
         conn.close()
         return jsonify({"error": "No valid update fields supplied."}), 400
 
+    old_dep = flight["dep_datetime"]
+    old_arr = flight["arr_datetime"]
+    old_status = flight["status"] or "SCHEDULED"
+
     cursor.execute(f"UPDATE flights SET {', '.join(updates)} WHERE id = ?", params + [flight_id])
     database.log_audit_event(
         cursor,
@@ -346,7 +350,24 @@ def api_airline_flight_mutate(flight_id):
         details=f"Updated flight #{flight_id}: {', '.join(updates)}",
     )
     conn.commit()
+    updated_flight = cursor.execute("SELECT dep_datetime, arr_datetime, status FROM flights WHERE id = ?", (flight_id,)).fetchone()
     conn.close()
+
+    if updated_flight:
+        try:
+            from fly.services import email_service
+            email_service.trigger_flight_schedule_change(
+                flight_id=flight_id,
+                old_dep=old_dep,
+                old_arr=old_arr,
+                old_status=old_status,
+                new_dep=updated_flight["dep_datetime"],
+                new_arr=updated_flight["arr_datetime"],
+                new_status=updated_flight["status"] or "SCHEDULED",
+            )
+        except Exception:
+            pass
+
     return jsonify({"success": True, "message": "Flight updated."})
 
 
@@ -1205,3 +1226,98 @@ def api_admin_reject_cancellation(req_ref):
         ip_address=ip,
     )
     return jsonify(payload), status_code
+
+
+# -------------------------------------------------------------
+# ADMIN BREVO SMTP EMAIL LOGS, DIAGNOSTICS & RETRY
+# -------------------------------------------------------------
+@admin_bp.route("/api/admin/emails", methods=["GET"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_list_emails():
+    from fly.config.email_config import get_email_config
+    from fly.services import email_service
+
+    user = get_current_user()
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+
+    q = (request.args.get("q") or "").strip()
+    email_type = (request.args.get("emailType") or "").strip()
+    status = (request.args.get("status") or "").strip()
+    limit = request.args.get("limit", type=int) or 100
+
+    stats = email_service.get_email_stats(airline_scope=airline_scope)
+    rows = email_service.list_email_logs(
+        q=q,
+        email_type=email_type,
+        status=status,
+        airline_scope=airline_scope,
+        limit=limit,
+    )
+    return jsonify({
+        "airlineId": airline_scope,
+        "stats": stats,
+        "smtpStatus": get_email_config().public_summary(),
+        "emailTypes": list(email_service.ALL_EMAIL_TYPES),
+        "emails": rows,
+    })
+
+
+@admin_bp.route("/api/admin/emails/<int:log_id>", methods=["GET"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_email_detail(log_id):
+    from fly.services import email_service
+
+    user = get_current_user()
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+
+    detail = email_service.get_email_log_detail(log_id, airline_scope=airline_scope)
+    if not detail:
+        return jsonify({"error": "Email log entry not found."}), 404
+    if detail.get("_forbidden"):
+        return jsonify({"error": "Forbidden: Email belongs to another airline."}), 403
+    return jsonify({"email": detail})
+
+
+@admin_bp.route("/api/admin/emails/<int:log_id>/retry", methods=["POST"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_email_retry(log_id):
+    from fly.middleware.auth import check_rate_limit
+    from fly.services import email_service
+
+    user = get_current_user()
+    if not check_rate_limit("admin_email_retry", limit=25, window_seconds=300, key_suffix=str(user["id"])):
+        return jsonify({"error": "Too many retry attempts. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
+
+    airline_scope, err = _resolve_airline_scope(user)
+    if err:
+        return err
+
+    detail = email_service.get_email_log_detail(log_id, airline_scope=airline_scope)
+    if not detail:
+        return jsonify({"error": "Email log entry not found."}), 404
+    if detail.get("_forbidden"):
+        return jsonify({"error": "Forbidden: Cannot retry email for another airline."}), 403
+
+    st_code, payload = email_service.retry_email_log(log_id, actor=user)
+    return jsonify(payload), st_code
+
+
+@admin_bp.route("/api/admin/emails/test", methods=["POST"])
+@require_roles("AIRLINE_ADMIN", "SYSTEM_ADMIN", "SUPER_ADMIN")
+def api_admin_email_test():
+    from fly.middleware.auth import check_rate_limit
+    from fly.services import email_service
+
+    user = get_current_user()
+    if not check_rate_limit("admin_email_test", limit=10, window_seconds=300, key_suffix=str(user["id"])):
+        return jsonify({"error": "Test email rate limit reached. Please wait a few minutes.", "code": "RATE_LIMITED"}), 429
+
+    data = request.get_json(silent=True) or {}
+    recipient = (data.get("recipientEmail") or data.get("email") or user.get("email") or "").strip()
+    note = (data.get("note") or "").strip()
+    st_code, payload = email_service.send_admin_test_email(recipient, note=note, actor=user)
+    return jsonify(payload), st_code

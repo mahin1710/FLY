@@ -136,6 +136,16 @@ def register_page():
     return render_template("pages/auth.html", auth_mode="register")
 
 
+@pages_bp.route("/forgot-password")
+def forgot_password_page():
+    return render_template("pages/auth.html", auth_mode="forgot")
+
+
+@pages_bp.route("/reset-password")
+def reset_password_page():
+    return render_template("pages/auth.html", auth_mode="reset")
+
+
 @pages_bp.route("/profile")
 def profile_page():
     return render_template("pages/auth.html", auth_mode="profile")
@@ -180,6 +190,11 @@ def admin_audit_logs_page():
 @pages_bp.route("/admin/settings")
 def admin_settings_page():
     return render_template("pages/admin_operations.html", admin_tab="settings")
+
+
+@pages_bp.route("/admin/emails")
+def admin_emails_page():
+    return render_template("pages/admin_operations.html", admin_tab="emails")
 
 
 @pages_bp.route("/spa")

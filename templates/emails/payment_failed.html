@@ -1,0 +1,34 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #991B1B;">Payment Could Not Be Completed</h1>
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Hello {{ passenger_name }}, your payment attempt for booking <strong>{{ booking_reference }}</strong> was unsuccessful. Your seat hold may remain active briefly until expiration.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; margin-bottom: 18px;">
+  <tr>
+    <td style="padding: 16px; font-size: 14px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr><td style="padding: 5px 0; color: #7F1D1D;">Booking Reference</td><td align="right" style="padding: 5px 0; font-weight: 700;">{{ booking_reference }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #7F1D1D;">Transaction Status</td><td align="right" style="padding: 5px 0; font-weight: 700; color: #DC2626;">{{ payment_status }}</td></tr>
+        {% if amount_formatted %}
+        <tr><td style="padding: 5px 0; color: #7F1D1D;">Attempted Amount</td><td align="right" style="padding: 5px 0; font-weight: 600;">{{ amount_formatted }}</td></tr>
+        {% endif %}
+        <tr><td style="padding: 5px 0; color: #7F1D1D;">Details</td><td align="right" style="padding: 5px 0; color: #7F1D1D;">{{ failure_reason }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Please verify your card/wallet balance or choose another payment method and retry securely using the link below.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#DC2626" style="border-radius: 8px;">
+      <a href="{{ retry_payment_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">Retry Payment Securely</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

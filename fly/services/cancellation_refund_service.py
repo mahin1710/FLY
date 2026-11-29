@@ -1364,6 +1364,21 @@ def confirm_cancellation_and_initiate_refund(
         )
         cursor.execute("COMMIT;")
 
+        try:
+            from fly.services import email_service
+            email_service.trigger_booking_cancellation(
+                ref,
+                cancellation_ref=can_ref,
+                cancellation_fee_bdt=from_minor(int(q_row["total_deduction_minor"] or 0)),
+                refundable_bdt=refund_bdt,
+                refund_eligibility=final_rf_status,
+                cancellation_status=can_status,
+            )
+            if final_rf_status == "REFUNDED":
+                email_service.trigger_refund_confirmation(refund_ref)
+        except Exception as exc:
+            logger.warning("Email trigger failed after cancellation %s: %s", can_ref, exc)
+
         return 200, {
             "success": True,
             "cancellationRef": can_ref,
@@ -1663,6 +1678,12 @@ def reconcile_gateway_refund(refund_ref: str, staff_user: dict, simulate_outcome
         _queue_notification(cursor, row["booking_reference"], "", f"Refund {row['refund_ref']} Update: {new_st}", note, {"refundRef": row["refund_ref"], "status": new_st})
         database.log_audit_event(cursor, f"REFUND_{new_st}", new_st, staff_user["id"], staff_user["role"], row["id_airline"], reservation_ref=row["booking_reference"], details=f"{row['refund_ref']} -> {new_st} ({gw_ref})")
         cursor.execute("COMMIT;")
+        if new_st == "REFUNDED":
+            try:
+                from fly.services import email_service
+                email_service.trigger_refund_confirmation(row["refund_ref"])
+            except Exception:
+                pass
         return 200, {"success": True, "refundRef": row["refund_ref"], "status": new_st, "settledAmount": from_minor(settled_minor), "providerRef": gw_ref}
     except Exception as exc:
         try:
@@ -1807,6 +1828,11 @@ def process_manual_refund_operation(
         _queue_notification(cursor, r["booking_reference"], "", f"Refund Completed — {r['refund_ref']}", f"Your refund of {format_bdt_minor(settled_minor)} has been settled (Ref: {t_ref}).")
         database.log_audit_event(cursor, "MANUAL_REFUND_SETTLED", "REFUNDED", staff_user["id"], role, r["id_airline"], reservation_ref=r["booking_reference"], details=f"{r['refund_ref']} settled with proof {t_ref}/{ev_ref}")
         cursor.execute("COMMIT;")
+        try:
+            from fly.services import email_service
+            email_service.trigger_refund_confirmation(r["refund_ref"])
+        except Exception:
+            pass
         return 200, {"success": True, "refundRef": r["refund_ref"], "status": "REFUNDED", "transferReference": t_ref, "evidenceRef": ev_ref}
     except Exception as exc:
         try:

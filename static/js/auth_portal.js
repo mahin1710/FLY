@@ -30,6 +30,24 @@
 
   function switchTab(mode) {
     hideAlert(authFeedback);
+    const forgotForm = document.getElementById('forgotPasswordForm');
+    const resetForm = document.getElementById('resetPasswordForm');
+    if (forgotForm) forgotForm.classList.add('is-hidden');
+    if (resetForm) resetForm.classList.add('is-hidden');
+
+    if (mode === 'forgot' && forgotForm) {
+      loginForm.classList.add('is-hidden');
+      registerForm.classList.add('is-hidden');
+      forgotForm.classList.remove('is-hidden');
+      return;
+    }
+    if (mode === 'reset' && resetForm) {
+      loginForm.classList.add('is-hidden');
+      registerForm.classList.add('is-hidden');
+      resetForm.classList.remove('is-hidden');
+      return;
+    }
+
     const isReg = mode === 'register';
     loginForm.classList.toggle('is-hidden', isReg);
     registerForm.classList.toggle('is-hidden', !isReg);
@@ -54,6 +72,68 @@
 
   if (tabLoginBtn) tabLoginBtn.addEventListener('click', function () { switchTab('login'); });
   if (tabRegisterBtn) tabRegisterBtn.addEventListener('click', function () { switchTab('register'); });
+  const openForgotPwBtn = document.getElementById('openForgotPwBtn');
+  if (openForgotPwBtn) openForgotPwBtn.addEventListener('click', function () { switchTab('forgot'); });
+  const backToLoginBtn = document.getElementById('backToLoginBtn');
+  if (backToLoginBtn) backToLoginBtn.addEventListener('click', function () { switchTab('login'); });
+
+  const forgotPasswordForm = document.getElementById('forgotPasswordForm');
+  if (forgotPasswordForm) {
+    forgotPasswordForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      hideAlert(authFeedback);
+      const email = document.getElementById('forgotEmailInput').value.trim();
+      if (!email) {
+        showAlert(authFeedback, 'Please enter your email address or username.', true);
+        return;
+      }
+      const btn = document.getElementById('forgotSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await window.FlyApi.post('/api/auth/forgot-password', { email: email });
+        showAlert(authFeedback, res.message || 'If matching account exists, a reset link was sent.', false);
+      } catch (err) {
+        showAlert(authFeedback, err.message || 'Could not process request.', true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  const resetPasswordForm = document.getElementById('resetPasswordForm');
+  if (resetPasswordForm) {
+    resetPasswordForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      hideAlert(authFeedback);
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('token') || '';
+      const pw = document.getElementById('resetNewPw').value;
+      const cpw = document.getElementById('resetConfirmPw').value;
+      if (!token) {
+        showAlert(authFeedback, 'Missing password reset token in URL.', true);
+        return;
+      }
+      if (!pw || pw.length < 6) {
+        showAlert(authFeedback, 'Password must be at least 6 characters.', true);
+        return;
+      }
+      if (pw !== cpw) {
+        showAlert(authFeedback, 'Passwords do not match.', true);
+        return;
+      }
+      const btn = document.getElementById('resetSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await window.FlyApi.post('/api/auth/reset-password', { token: token, newPassword: pw });
+        showAlert(authFeedback, res.message || 'Password updated! Redirecting to Sign In...', false);
+        setTimeout(function () { window.location.href = '/login'; }, 1200);
+      } catch (err) {
+        showAlert(authFeedback, err.message || 'Could not reset password.', true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 
   if (loginForm) {
     loginForm.addEventListener('submit', async function (e) {
@@ -130,9 +210,22 @@
       document.getElementById('profLocation').value = u.location || '';
       document.getElementById('profileRoleBadge').textContent = u.role || 'PASSENGER';
       await loadTravelers();
+      await loadEmailPreferences();
     } catch (err) {
       window.location.href = '/login?next=' + encodeURIComponent('/profile');
     }
+  }
+
+  async function loadEmailPreferences() {
+    const toggle = document.getElementById('prefMarketingToggle');
+    const stEl = document.getElementById('prefVerifyStatus');
+    if (!toggle || !stEl) return;
+    try {
+      const prefs = await window.FlyApi.get('/api/auth/preferences');
+      toggle.checked = Boolean(prefs.notifyMarketingEmails);
+      stEl.textContent = prefs.emailVerified ? 'Email Verified' : 'Email Unverified (check inbox for welcome link)';
+      stEl.style.color = prefs.emailVerified ? '#059669' : '#d97706';
+    } catch (_) {}
   }
 
   async function loadTravelers() {
@@ -234,11 +327,29 @@
     });
   }
 
+  const saveEmailPrefsBtn = document.getElementById('saveEmailPrefsBtn');
+  if (saveEmailPrefsBtn) {
+    saveEmailPrefsBtn.addEventListener('click', async function () {
+      hideAlert(profileFeedback);
+      const mkt = Boolean(document.getElementById('prefMarketingToggle').checked);
+      try {
+        const res = await window.FlyApi.put('/api/auth/preferences', { notifyMarketingEmails: mkt });
+        showAlert(profileFeedback, res.message || 'Email preferences saved.', false);
+      } catch (err) {
+        showAlert(profileFeedback, err.message || 'Could not update email preferences.', true);
+      }
+    });
+  }
+
   if (initialMode === 'profile') {
     guestBox.classList.add('is-hidden');
     profileBox.classList.remove('is-hidden');
     loadProfileView();
   } else {
-    switchTab(initialMode === 'register' ? 'register' : 'login');
+    switchTab(initialMode === 'forgot' ? 'forgot' : (initialMode === 'reset' ? 'reset' : (initialMode === 'register' ? 'register' : 'login')));
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('verified') === '1') {
+      showAlert(authFeedback, 'Your email address has been verified! You can sign in below.', false);
+    }
   }
 })();

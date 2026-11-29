@@ -1,0 +1,30 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #0F172A;">Payment Successful</h1>
+<p style="margin: 0 0 18px 0; color: #334155;">
+  Hello {{ passenger_name }}, we have received and verified your payment for booking <strong>{{ booking_reference }}</strong>.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; margin-bottom: 18px;">
+  <tr>
+    <td style="padding: 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size: 14px;">
+        <tr><td style="padding: 5px 0; color: #475569;">Transaction ID</td><td align="right" style="padding: 5px 0; font-family: monospace; font-weight: 700;">{{ transaction_id }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Booking Reference</td><td align="right" style="padding: 5px 0; font-weight: 700;">{{ booking_reference }}{% if pnr_code %} (PNR: {{ pnr_code }}){% endif %}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Payment Method</td><td align="right" style="padding: 5px 0; font-weight: 600;">{{ payment_method }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Paid Amount</td><td align="right" style="padding: 5px 0; font-size: 16px; font-weight: 800; color: #059669;">{{ paid_amount_formatted }} ({{ currency }})</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Payment Date</td><td align="right" style="padding: 5px 0; font-weight: 600;">{{ payment_date }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Payment Status</td><td align="right" style="padding: 5px 0; font-weight: 700; color: #059669;">{{ payment_status }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ view_booking_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">View Booking &amp; Receipt</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

@@ -1040,6 +1040,87 @@ def init_db():
 
     cursor.execute("CREATE VIEW IF NOT EXISTS refund_records AS SELECT * FROM refunds;")
 
+    # --- Transactional Email Tracking, Password Resets, Email Verification & User Notification Preferences ---
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS email_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            booking_id INTEGER,
+            booking_reference TEXT,
+            pnr_code TEXT,
+            recipient_email TEXT NOT NULL,
+            recipient_name TEXT,
+            email_type TEXT NOT NULL,
+            event_key TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'PROCESSING', 'SENT', 'FAILED')),
+            provider TEXT NOT NULL DEFAULT 'BREVO_SMTP',
+            provider_message_id TEXT,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            payload_json TEXT,
+            has_pdf_attachment INTEGER DEFAULT 0,
+            has_qr_attachment INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            sent_at TEXT,
+            FOREIGN KEY(user_id) REFERENCES accounts(id),
+            FOREIGN KEY(booking_id) REFERENCES bookings(id)
+        );
+        """
+    )
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_email_logs_type_event_recip ON email_logs(email_type, event_key, recipient_email);"
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_logs_status ON email_logs(status, created_at DESC);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_logs_type ON email_logs(email_type, created_at DESC);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_logs_pnr_recip ON email_logs(pnr_code, recipient_email, booking_reference);")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            requested_ip TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_pwd_reset_acc ON password_reset_tokens(account_id, created_at DESC);")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS email_verification_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            verified_at TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_verify_acc ON email_verification_tokens(account_id, created_at DESC);")
+
+    for col_sql in (
+        "ALTER TABLE accounts ADD COLUMN email_verified INTEGER DEFAULT 0",
+        "ALTER TABLE accounts ADD COLUMN email_verified_at TEXT",
+        "ALTER TABLE accounts ADD COLUMN notify_transactional_emails INTEGER DEFAULT 1",
+        "ALTER TABLE accounts ADD COLUMN notify_marketing_emails INTEGER DEFAULT 1",
+        "ALTER TABLE accounts ADD COLUMN notify_schedule_updates INTEGER DEFAULT 1",
+    ):
+        try:
+            cursor.execute(col_sql)
+        except sqlite3.OperationalError:
+            pass
+
     conn.commit()
     conn.close()
 
@@ -2958,6 +3039,16 @@ def confirm_payment_atomic(
                 ip_address=ip_address,
             )
             cursor.execute("COMMIT;")
+            try:
+                from fly.services import email_service
+                email_service.trigger_payment_failed(
+                    booking_ref,
+                    failure_status="FAILED",
+                    failure_reason="Payment declined by gateway. Your temporary seat hold has been released.",
+                    attempt_key=f"payfail:{booking_ref}:{txn_ref}",
+                )
+            except Exception:
+                pass
             return False, "Simulated payment declined by gateway. Reserved seats were released.", "PAYMENT_FAILED", None
 
         if scen == "SIMULATE_TIMEOUT":
@@ -2982,6 +3073,16 @@ def confirm_payment_atomic(
                 ip_address=ip_address,
             )
             cursor.execute("COMMIT;")
+            try:
+                from fly.services import email_service
+                email_service.trigger_payment_failed(
+                    booking_ref,
+                    failure_status="TIMEOUT",
+                    failure_reason="Payment verification timed out before gateway confirmation.",
+                    attempt_key=f"payfail:{booking_ref}:{txn_ref}",
+                )
+            except Exception:
+                pass
             return False, "Simulated payment gateway timed out. Seats released back to inventory.", "PAYMENT_TIMEOUT", None
 
         # 6. Verify seats remain held and revalidate authoritative DB fare before OTP & payment capture
@@ -3168,21 +3269,11 @@ def confirm_payment_atomic(
         cursor.execute("COMMIT;")
 
         ticket = get_ticket_data(booking_ref)
-        if not defer_issue and ticket and ticket.get("contactEmail"):
-            try:
-                otp_service.send_booking_confirmation_email(
-                    recipient_email=ticket["contactEmail"],
-                    customer_name=ticket.get("passengerName") or "Passenger",
-                    booking_ref=booking_ref,
-                    pnr_code=pnr_code,
-                    route_text=f"{ticket.get('depCity')} ({ticket.get('depIATA')}) -> {ticket.get('arrCity')} ({ticket.get('arrIATA')})",
-                    dep_datetime=ticket.get("depDateTime") or "",
-                    fare_breakdown=ticket.get("fareBreakdown") or {},
-                    total_amount=charge_total,
-                    ticket_numbers=issued_nums,
-                )
-            except Exception:
-                pass
+        try:
+            from fly.services import email_service
+            email_service.trigger_booking_confirmation_and_eticket(booking_ref)
+        except Exception:
+            pass
         msg = "Payment confirmed and e-ticket issued." if not defer_issue else "Payment captured; booking is awaiting airline ticket issuance (QR withheld until issued)."
         return True, msg, None, {
             "bookingReference": booking_ref,

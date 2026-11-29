@@ -21,6 +21,8 @@ from fly.routes.auth import auth_bp
 from fly.routes.catalog import catalog_bp
 from fly.routes.bookings import bookings_bp
 from fly.routes.admin import admin_bp
+from fly.config.email_config import validate_email_config
+from fly.services import email_service
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -35,6 +37,8 @@ app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 # Non-destructive database schema migration & seed check
 database.init_db()
+validate_email_config(log_warnings=True)
+email_service.start_email_worker()
 
 # Register modular Blueprints
 app.register_blueprint(pages_bp)

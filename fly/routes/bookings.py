@@ -565,6 +565,12 @@ def api_update_booking_details(booking_ref):
             ),
         )
         cursor.execute("COMMIT;")
+        if str(booking["status"] or "").upper() == "PENDING_PAYMENT":
+            try:
+                from fly.services import email_service
+                email_service.trigger_payment_pending(ref)
+            except Exception:
+                pass
         return jsonify({
             "success": True,
             "bookingReference": ref,
@@ -1172,6 +1178,11 @@ def api_issue_deferred_tickets(booking_ref):
     ok, msg, code, tk = database.issue_deferred_tickets_atomic(booking_ref.strip(), actor_id=staff["id"], ip_address=ip)
     if not ok:
         return jsonify({"error": msg, "code": code}), 409 if code in ("PAYMENT_REQUIRED", "INVALID_STATE") else 404
+    try:
+        from fly.services import email_service
+        email_service.trigger_booking_confirmation_and_eticket(booking_ref.strip())
+    except Exception:
+        pass
     return jsonify({"success": True, "message": msg, "ticket": tk})
 
 

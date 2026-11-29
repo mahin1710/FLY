@@ -1051,6 +1051,21 @@ def admin_approve_request(
     finally:
         conn2.close()
 
+    try:
+        from fly.services import email_service
+        email_service.trigger_booking_cancellation(
+            req_row["booking_reference"],
+            cancellation_ref=c_res.get("cancellationRef") or clean_ref,
+            cancellation_fee_bdt=float(c_res.get("deductionAmount") or 0),
+            refundable_bdt=float(c_res.get("refundAmount") or 0),
+            refund_eligibility=str(c_res.get("refundStatus") or "APPROVED"),
+            cancellation_status="CANCELLED",
+        )
+        if str(c_res.get("refundStatus") or "").upper() == "REFUNDED":
+            email_service.trigger_refund_confirmation(c_res.get("refundRef") or "")
+    except Exception:
+        pass
+
     return 200, {
         "success": True,
         "requestRef": clean_ref,

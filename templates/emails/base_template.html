@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>{{ subject | default('FLY Flight Booking Notification') }}</title>
+  <style type="text/css">
+    @media only screen and (max-width: 620px) {
+      .email-container { width: 100% !important; max-width: 100% !important; }
+      .mobile-pad { padding-left: 16px !important; padding-right: 16px !important; }
+      .stack-col { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+    }
+  </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A; -webkit-font-smoothing: antialiased;">
+  {% if preheader %}
+  <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #F1F5F9;">{{ preheader }}</div>
+  {% endif %}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F1F5F9; padding: 24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" class="email-container" cellpadding="0" cellspacing="0" border="0" width="600" style="width: 600px; max-width: 600px; background-color: #FFFFFF; border-radius: 12px; overflow: hidden; border: 1px solid #E2E8F0;">
+          <!-- FLY Branded Header -->
+          <tr>
+            <td style="background-color: #0F172A; padding: 22px 28px;" class="mobile-pad">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td align="left" valign="middle">
+                    <div style="font-size: 24px; font-weight: 800; letter-spacing: 0.08em; color: #FFFFFF; line-height: 1.1;">FLY</div>
+                    <div style="font-size: 12px; color: #93C5FD; margin-top: 3px; letter-spacing: 0.03em;">Fly Beyond Borders</div>
+                  </td>
+                  <td align="right" valign="middle">
+                    {% if badge_text %}
+                    <span style="display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background-color: {{ badge_bg | default('#1E3A8A') }}; color: {{ badge_fg | default('#FFFFFF') }};">
+                      {{ badge_text }}
+                    </span>
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Accent Top Bar -->
+          <tr>
+            <td style="height: 4px; background-color: {{ accent_color | default('#2563EB') }}; font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+
+          <!-- Body Content -->
+          <tr>
+            <td style="padding: 28px; font-size: 15px; line-height: 1.6; color: #1E293B;" class="mobile-pad">
+              {% block content %}{% endblock %}
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 20px 28px; font-size: 12px; line-height: 1.6; color: #64748B;" class="mobile-pad">
+              <p style="margin: 0 0 8px 0; font-weight: 600; color: #334155;">FLY Customer Care &amp; Operations</p>
+              <p style="margin: 0 0 8px 0;">
+                Need assistance? Contact us at
+                <a href="mailto:{{ support_email | default('support@fly-booking.com') }}" style="color: #2563EB; text-decoration: none;">{{ support_email | default('support@fly-booking.com') }}</a>
+                {% if support_phone %} or call {{ support_phone }}{% endif %}.
+              </p>
+              <p style="margin: 0; color: #94A3B8;">
+                &copy; {{ current_year | default('2026') }} FLY Flight Booking Platform. This is an automated transactional email related to your account or booking.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -1,0 +1,56 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 12px 0; font-size: 22px; color: #0F172A;">Welcome to FLY, {{ full_name }}!</h1>
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Your FLY Flight Booking account has been created and is ready to help you search flights, select seats, and manage digital boarding passes effortlessly.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 20px;">
+  <tr>
+    <td style="padding: 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size: 14px;">
+        <tr>
+          <td style="padding: 5px 0; color: #64748B; width: 42%;">Full Name</td>
+          <td style="padding: 5px 0; color: #0F172A; font-weight: 600;">{{ full_name }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 5px 0; color: #64748B;">Username</td>
+          <td style="padding: 5px 0; color: #0F172A; font-weight: 600;">{{ username }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 5px 0; color: #64748B;">Registered Email</td>
+          <td style="padding: 5px 0; color: #0F172A; font-weight: 600;">{{ email }}</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+{% if verification_url %}
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Please verify your email address using the button below so we can keep your account secure and deliver your e-tickets without interruption.
+</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0;">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ verification_url }}" target="_blank" style="display: inline-block; padding: 13px 24px; font-size: 15px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">Verify Email Address</a>
+    </td>
+  </tr>
+</table>
+<p style="margin: 0 0 16px 0; font-size: 12px; color: #64748B; word-break: break-all;">
+  Verification link: <a href="{{ verification_url }}" style="color: #2563EB;">{{ verification_url }}</a>
+</p>
+{% else %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0;">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ login_url }}" target="_blank" style="display: inline-block; padding: 13px 24px; font-size: 15px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">Explore Flights on FLY</a>
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+<p style="margin: 0; font-size: 13px; color: #64748B;">
+  If you did not create this account, please contact FLY Support immediately.
+</p>
+{% endblock %}

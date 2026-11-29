@@ -197,19 +197,28 @@ class Config:
     MAX_SEATS_PER_BOOKING = int(os.environ.get("MAX_SEATS_PER_BOOKING", 9))
     BOOKING_TIMEZONE = os.environ.get("BOOKING_TIMEZONE", "Asia/Dhaka")
 
-    # Email / SMTP Delivery & OTP Verification (supports SMTP_* and MAIL_* env vars)
-    SMTP_HOST = (os.environ.get("SMTP_HOST") or os.environ.get("MAIL_SERVER") or "").strip()
+    # Email / SMTP Delivery & OTP Verification (supports Brevo SMTP_* and legacy MAIL_* env vars)
+    SMTP_HOST = (os.environ.get("SMTP_HOST") or os.environ.get("MAIL_SERVER") or "smtp-relay.brevo.com").strip()
     SMTP_PORT = int(os.environ.get("SMTP_PORT") or os.environ.get("MAIL_PORT") or 587)
-    SMTP_USER = (os.environ.get("SMTP_USER") or os.environ.get("MAIL_USERNAME") or "").strip()
+    SMTP_ENCRYPTION = (os.environ.get("SMTP_ENCRYPTION") or "STARTTLS").strip().upper()
+    SMTP_USER = (os.environ.get("SMTP_USERNAME") or os.environ.get("SMTP_USER") or os.environ.get("MAIL_USERNAME") or "").strip()
+    SMTP_USERNAME = SMTP_USER
     SMTP_PASSWORD = (os.environ.get("SMTP_PASSWORD") or os.environ.get("MAIL_PASSWORD") or "").strip()
     SMTP_FROM = (
-        os.environ.get("SMTP_FROM")
+        os.environ.get("SMTP_FROM_EMAIL")
+        or os.environ.get("SMTP_FROM")
         or os.environ.get("MAIL_DEFAULT_SENDER")
+        or os.environ.get("SMTP_USERNAME")
         or os.environ.get("SMTP_USER")
         or os.environ.get("MAIL_USERNAME")
-        or "noreply@fly-booking.com"
+        or "no-reply@fly-booking.com"
     ).strip()
-    SMTP_USE_TLS = (os.environ.get("SMTP_USE_TLS") or os.environ.get("MAIL_USE_TLS") or "true").lower() in ("1", "true", "yes")
+    SMTP_FROM_EMAIL = SMTP_FROM
+    SMTP_FROM_NAME = (os.environ.get("SMTP_FROM_NAME") or "FLY Flight Booking").strip()
+    SMTP_USE_TLS = (os.environ.get("SMTP_USE_TLS") or os.environ.get("MAIL_USE_TLS") or ("true" if SMTP_ENCRYPTION != "NONE" else "false")).lower() in ("1", "true", "yes")
+    APP_BASE_URL = (os.environ.get("APP_BASE_URL") or "http://localhost:5000").strip().rstrip("/")
+    PASSWORD_RESET_EXPIRY_MINUTES = int(os.environ.get("PASSWORD_RESET_EXPIRY_MINUTES", 30))
+    EMAIL_VERIFICATION_REQUIRED = os.environ.get("EMAIL_VERIFICATION_REQUIRED", "false").lower() in ("1", "true", "yes")
     PAYMENT_OTP_TTL_MINUTES = int(os.environ.get("PAYMENT_OTP_TTL_MINUTES", 10))
     PAYMENT_OTP_MAX_ATTEMPTS = int(os.environ.get("PAYMENT_OTP_MAX_ATTEMPTS", 5))
     CANCELLATION_OTP_TTL_MINUTES = int(os.environ.get("CANCELLATION_OTP_TTL_MINUTES", 5))
@@ -218,7 +227,8 @@ class Config:
 
     @classmethod
     def is_smtp_configured(cls) -> bool:
-        return bool(cls.SMTP_HOST and ((cls.SMTP_USER and cls.SMTP_PASSWORD) or os.environ.get("SMTP_ALLOW_NOAUTH", "").lower() in ("1", "true", "yes")))
+        from fly.config.email_config import get_email_config
+        return get_email_config().is_ready_for_smtp
 
     # External Providers & Payment Gateways
     FLIGHT_PROVIDER_ACTIVE = os.environ.get("FLIGHT_PROVIDER_ACTIVE", "DEMO_LOCAL").strip().upper()
