@@ -81,17 +81,19 @@ def detect_lan_ipv4() -> str:
     """
     candidates = []
     # Method 1: OS routing socket probe (no external packets sent)
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for probe_ip in ("192.0.2.1", "8.8.8.8", "1.1.1.1"):
         try:
-            s.connect(("192.0.2.1", 80))
-            ip = s.getsockname()[0]
-            if ip and not _is_loopback_or_link_local(ip):
-                candidates.append(ip)
-        finally:
-            s.close()
-    except Exception:
-        pass
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.connect((probe_ip, 80))
+                ip = s.getsockname()[0]
+                if ip and not _is_loopback_or_link_local(ip) and ip not in candidates:
+                    candidates.append(ip)
+                    break
+            finally:
+                s.close()
+        except Exception:
+            pass
 
     # Method 2: Hostname interface resolution
     try:

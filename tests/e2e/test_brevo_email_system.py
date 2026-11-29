@@ -375,6 +375,17 @@ class BrevoEmailSystemTestCase(unittest.TestCase):
         pnr = p_data["pnrCode"]
         email_service.process_pending_emails(limit=20)
 
+        # Verify Payment OTP email was sent over Brevo SMTP & logged without exposing raw OTP in DB
+        conn_otp = database.get_db()
+        otp_log = conn_otp.execute(
+            "SELECT email_type, status, payload_json FROM email_logs WHERE booking_reference = ? AND email_type = 'PAYMENT_OTP' ORDER BY id DESC LIMIT 1",
+            (ref,),
+        ).fetchone()
+        conn_otp.close()
+        self.assertIsNotNone(otp_log, "PAYMENT_OTP must be logged in email_logs")
+        self.assertEqual(otp_log["status"], "SENT")
+        self.assertIn("[REDACTED]", otp_log["payload_json"])
+
         decoded_msgs = [_decode_mime_summary(m["raw"]) for m in self.sink.messages]
         subjects = [d["subject"] for d in decoded_msgs]
         self.assertTrue(any("Booking Confirmed" in s for s in subjects), subjects)

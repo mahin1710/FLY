@@ -1,0 +1,32 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #0F172A;">Payment Verification Code (OTP)</h1>
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Use the 6-digit single-use verification code below to authorize payment for your FLY booking <strong>{{ booking_reference }}</strong>.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 10px; margin-bottom: 18px;">
+  <tr>
+    <td align="center" style="padding: 20px;">
+      <div style="font-size: 11px; color: #1E40AF; text-transform: uppercase; font-weight: 700; letter-spacing: 0.08em;">6-Digit One-Time Password</div>
+      <div style="font-size: 32px; font-weight: 800; letter-spacing: 0.22em; color: #0F172A; font-family: monospace; margin: 8px 0;">{{ otp_code }}</div>
+      <div style="font-size: 12px; color: #475569;">Valid for <strong>{{ ttl_minutes }} minutes</strong> (expires {{ expires_at_local }})</div>
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px; font-size: 13px;">
+  <tr>
+    <td style="padding: 14px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr><td style="padding: 4px 0; color: #64748B;">Booking Reference</td><td align="right" style="padding: 4px 0; font-weight: 700;">{{ booking_reference }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #64748B;">Amount Payable</td><td align="right" style="padding: 4px 0; font-weight: 700; color: #0F172A;">{{ amount_formatted }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<p style="margin: 0; font-size: 13px; color: #64748B;">
+  If you did not initiate this payment on FLY, do not share this code with anyone and contact support immediately.
+</p>
+{% endblock %}

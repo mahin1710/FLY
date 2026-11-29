@@ -90,7 +90,19 @@ def ticket_view_page(pnr):
 
 @pages_bp.route("/ticket/verify/<token>")
 def ticket_verify_page(token):
-    return render_template("pages/ticket_verify.html", token=token)
+    from fly.middleware.auth import get_current_user
+    from fly.services import qr_service
+
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
+    ua = request.headers.get("User-Agent", "")
+    _, initial_result = qr_service.verify_ticket_token(
+        raw_token=token,
+        scan_source="PUBLIC_MOBILE",
+        actor_user=get_current_user(),
+        ip_address=ip,
+        user_agent=ua,
+    )
+    return render_template("pages/ticket_verify.html", token=token, initial_result=initial_result)
 
 
 @pages_bp.route("/staff/scanner")

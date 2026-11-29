@@ -82,6 +82,7 @@
       <div><div style="font-size:0.75rem;color:var(--text-muted);">Seat(s)</div><strong>${esc(b.cabin_class)} • ${esc(b.seatNumbers || '--')}</strong></div>
       <div><div style="font-size:0.75rem;color:var(--text-muted);">PNR Code</div><strong>${esc(b.pnr_code || 'Pending Payment')}</strong></div>
       <div><div style="font-size:0.75rem;color:var(--text-muted);">Total Amount</div><strong>৳${Math.round(Number(b.total_amount || 0)).toLocaleString('en-US')}</strong></div>
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">${b.paidAtLocal ? 'Purchased Time' : 'Created Time'}</div><strong>${esc(b.paidAtLocal || b.createdAtLocal || b.paid_at || b.created_at || '--')}</strong></div>
     `;
 
     const fb = b.fareBreakdown || {};

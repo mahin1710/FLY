@@ -51,6 +51,8 @@ EMAIL_TYPE_BOOKING_CANCELLATION = "BOOKING_CANCELLATION"
 EMAIL_TYPE_REFUND_CONFIRMATION = "REFUND_CONFIRMATION"
 EMAIL_TYPE_PASSWORD_RESET = "PASSWORD_RESET"
 EMAIL_TYPE_FLIGHT_SCHEDULE_CHANGE = "FLIGHT_SCHEDULE_CHANGE"
+EMAIL_TYPE_PAYMENT_OTP = "PAYMENT_OTP"
+EMAIL_TYPE_CANCELLATION_OTP = "CANCELLATION_OTP"
 EMAIL_TYPE_ADMIN_TEST = "ADMIN_TEST_EMAIL"
 
 ALL_EMAIL_TYPES = (
@@ -64,6 +66,8 @@ ALL_EMAIL_TYPES = (
     EMAIL_TYPE_REFUND_CONFIRMATION,
     EMAIL_TYPE_PASSWORD_RESET,
     EMAIL_TYPE_FLIGHT_SCHEDULE_CHANGE,
+    EMAIL_TYPE_PAYMENT_OTP,
+    EMAIL_TYPE_CANCELLATION_OTP,
     EMAIL_TYPE_ADMIN_TEST,
 )
 
@@ -136,6 +140,20 @@ TEMPLATE_CONFIG: Dict[str, Dict[str, str]] = {
     EMAIL_TYPE_FLIGHT_SCHEDULE_CHANGE: {
         "template": "emails/flight_schedule_changed.html",
         "badge_text": "Schedule Update",
+        "badge_bg": "#B45309",
+        "badge_fg": "#FFFFFF",
+        "accent_color": "#D97706",
+    },
+    EMAIL_TYPE_PAYMENT_OTP: {
+        "template": "emails/payment_otp.html",
+        "badge_text": "Payment OTP",
+        "badge_bg": "#1D4ED8",
+        "badge_fg": "#FFFFFF",
+        "accent_color": "#2563EB",
+    },
+    EMAIL_TYPE_CANCELLATION_OTP: {
+        "template": "emails/generic_notification.html",
+        "badge_text": "Verification OTP",
         "badge_bg": "#B45309",
         "badge_fg": "#FFFFFF",
         "accent_color": "#D97706",
@@ -290,6 +308,13 @@ def _render_plain_text(email_type: str, ctx: dict) -> str:
             f"Status: {ctx.get('old_status')} -> {ctx.get('new_status')}",
             f"Manage Booking: {ctx.get('view_booking_url')}",
         ])
+    elif email_type == EMAIL_TYPE_PAYMENT_OTP:
+        lines.extend([
+            f"Your FLY payment verification OTP is: {ctx.get('otp_code')}",
+            f"Booking Reference: {ctx.get('booking_reference')} | Amount: {ctx.get('amount_formatted')}",
+            f"Valid for {ctx.get('ttl_minutes')} minutes (expires {ctx.get('expires_at_local')}).",
+            "Do not share this code with anyone.",
+        ])
     else:
         lines.append(str(ctx.get("headline") or ctx.get("subject") or ""))
         lines.append(str(ctx.get("message_body") or ""))
@@ -409,6 +434,13 @@ def _deliver_log_row(log_row: dict, runtime_payload_overrides: Optional[dict] = 
         payload["has_qr_cid"] = has_qr_cid
         payload["qr_cid"] = "fly_ticket_qr"
         has_pdf = any(a.mime_type == "application/pdf" for a in attachments)
+    elif email_type == EMAIL_TYPE_PAYMENT_OTP:
+        lines.extend([
+            f"Your FLY payment verification OTP is: {ctx.get('otp_code')}",
+            f"Booking Reference: {ctx.get('booking_reference')} | Amount: {ctx.get('amount_formatted')}",
+            f"Valid for {ctx.get('ttl_minutes')} minutes (expires {ctx.get('expires_at_local')}).",
+            "Do not share this code with anyone.",
+        ])
     else:
         has_pdf = False
         has_qr_cid = False
@@ -464,7 +496,14 @@ def _deliver_log_row(log_row: dict, runtime_payload_overrides: Optional[dict] = 
                     log_id,
                 ),
             )
-        else:
+        elif email_type == EMAIL_TYPE_PAYMENT_OTP:
+        lines.extend([
+            f"Your FLY payment verification OTP is: {ctx.get('otp_code')}",
+            f"Booking Reference: {ctx.get('booking_reference')} | Amount: {ctx.get('amount_formatted')}",
+            f"Valid for {ctx.get('ttl_minutes')} minutes (expires {ctx.get('expires_at_local')}).",
+            "Do not share this code with anyone.",
+        ])
+    else:
             err_msg = render_err or (result.error_message if result else "Unknown email delivery failure")
             conn.execute(
                 """
@@ -823,7 +862,7 @@ def trigger_booking_confirmation_and_eticket(
         "passenger_name": lead_name,
         "booking_reference": booking_reference,
         "pnr_code": pnr,
-        "booking_date": ctx.get("created_at") or _now_iso(),
+        "booking_date": database.format_local_dt(ctx.get("created_at"), include_tz=True),
         "airline_name": ctx.get("airline_name"),
         "flight_number": flight_num,
         "dep_airport": ctx.get("dep_airport"),
@@ -867,7 +906,7 @@ def trigger_booking_confirmation_and_eticket(
             "payment_method": latest_pay.get("payment_method") or "CARD",
             "paid_amount_formatted": _format_bdt(latest_pay.get("amount") or ctx.get("total_amount")),
             "currency": latest_pay.get("currency") or "BDT",
-            "payment_date": ctx.get("paid_at") or latest_pay.get("created_at") or _now_iso(),
+            "payment_date": database.format_local_dt(ctx.get("paid_at") or latest_pay.get("created_at"), include_tz=True),
             "payment_status": latest_pay.get("status") or "PAID",
             "view_booking_url": view_url,
         }
@@ -1075,7 +1114,7 @@ def trigger_booking_cancellation(
         "flight_number": flight_num,
         "route_display": f"{ctx.get('dep_iata')} -> {ctx.get('arr_iata')}",
         "dep_datetime": ctx.get("dep_datetime"),
-        "cancellation_date": _now_iso(),
+        "cancellation_date": database.format_local_dt(include_tz=True),
         "cancellation_status": cancellation_status,
         "original_paid_formatted": _format_bdt(paid_bdt),
         "cancellation_fee_formatted": _format_bdt(cancellation_fee_bdt),
@@ -1160,7 +1199,7 @@ def trigger_refund_confirmation(
         "cancellation_fee_formatted": _format_bdt(fee_bdt),
         "refund_amount_formatted": _format_bdt(refund_bdt),
         "refund_method": r_dict.get("refund_method") or (pay_row["payment_method"] if pay_row else "ORIGINAL_PAYMENT_METHOD"),
-        "refund_date": r_dict.get("updated_at") or _now_iso(),
+        "refund_date": database.format_local_dt(r_dict.get("updated_at"), include_tz=True),
         "refund_status": "REFUNDED",
         "view_booking_url": f"{cfg.app_base_url}/booking-status/{b_ref}",
     }

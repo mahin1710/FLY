@@ -263,6 +263,8 @@ def api_get_booking(booking_ref):
     conn.close()
 
     b_dict = dict(booking)
+    b_dict["createdAtLocal"] = database.format_local_dt(b_dict.get("created_at"), include_tz=True) if b_dict.get("created_at") else None
+    b_dict["paidAtLocal"] = database.format_local_dt(b_dict.get("paid_at"), include_tz=True) if b_dict.get("paid_at") else None
     b_dict["seats"] = [dict(s) for s in seats]
     b_dict["seatCodes"] = [f"{s['column']}{s['row']}" for s in seats]
     b_dict["seatNumbers"] = ", ".join(b_dict["seatCodes"])
@@ -995,6 +997,8 @@ def api_my_reservations():
     bookings_list = []
     for r in rows:
         d = dict(r)
+        d["createdAtLocal"] = database.format_local_dt(d.get("created_at"), include_tz=True) if d.get("created_at") else None
+        d["paidAtLocal"] = database.format_local_dt(d.get("paid_at"), include_tz=True) if d.get("paid_at") else None
         if d["status"] == "PENDING_PAYMENT" and d["expires_at"]:
             exp_dt = database.parse_dt_utc(d["expires_at"])
             d["secondsRemaining"] = max(0, int((exp_dt - now_dt).total_seconds())) if exp_dt else 0

@@ -518,14 +518,14 @@
         if (otpNotice) {
           let html = `<strong>${window.FlyApi.escapeHtml(res.message || 'OTP dispatched.')}</strong>`;
           if (res.devOtp) {
-            html += `<div style="margin-top:6px;">Dev Outbox OTP: <strong style="font-family:var(--font-mono);font-size:1rem;">${window.FlyApi.escapeHtml(res.devOtp)}</strong> <span style="font-size:0.78rem;opacity:0.85;">(Configure SMTP env vars to send to live inboxes)</span></div>`;
+            html += `<div style="margin-top:6px;">Dev Sandbox OTP: <strong style="font-family:var(--font-mono);font-size:1rem;">${window.FlyApi.escapeHtml(res.devOtp)}</strong> <span style="font-size:0.78rem;opacity:0.85;">(Set Brevo credentials in <code>.env</code> for live inbox delivery)</span></div>`;
           }
           otpNotice.innerHTML = html;
-          otpNotice.className = 'fly-alert fly-alert-info';
+          otpNotice.className = 'fly-alert ' + (res.deliveryMode === 'SMTP_EMAIL' ? 'fly-alert-success' : 'fly-alert-info');
           otpNotice.classList.remove('is-hidden');
         }
         if (otpHint && res.ttlSeconds) {
-          otpHint.textContent = `Valid for ${Math.ceil(Number(res.ttlSeconds) / 60)} min (until ${res.expiresAt || 'hold expiry'} UTC)`;
+          otpHint.textContent = `Valid for ${Math.ceil(Number(res.ttlSeconds) / 60)} min (until ${res.expiresAtLocal || res.expiresAt || 'hold expiry'})`;
         }
         sendOtpBtn.textContent = 'Resend Email OTP';
         if (otpInput) otpInput.focus();

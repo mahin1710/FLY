@@ -160,6 +160,7 @@
             </div>
             <div style="font-size:0.84rem;color:var(--text-muted);margin-top:4px;">
               Cabin: ${esc(b.cabin_class || 'Economy')} &bull; Seats: <strong>${esc(b.seatNumbers || '--')}</strong>
+              ${(b.paidAtLocal || b.createdAtLocal) ? ` &bull; ${b.paidAtLocal ? 'Purchased' : 'Booked'}: <strong>${esc(b.paidAtLocal || b.createdAtLocal)}</strong>` : ''}
               ${b.refund_amount ? ` &bull; Refund: ${window.FlyApi.formatBDT(b.refund_amount)} (${esc(b.refund_status || '')})` : ''}
             </div>
             ${paxSummaryLine}

@@ -133,6 +133,28 @@ def is_expired(expires_at_str) -> bool:
     return exp_dt <= datetime.utcnow()
 
 
+def format_local_dt(dt_str: str = None, include_tz: bool = True) -> str:
+    """
+    Converts a stored UTC '%Y-%m-%d %H:%M:%S' timestamp (or current time when None)
+    into the host machine's local timezone string (e.g. '2026-11-30 00:35:00 (UTC+06:00)').
+    """
+    from datetime import timezone
+    if dt_str is None or not str(dt_str).strip():
+        local_dt = datetime.now().astimezone()
+    else:
+        parsed = parse_dt_utc(dt_str)
+        if not parsed:
+            return str(dt_str)
+        local_dt = parsed.replace(tzinfo=timezone.utc).astimezone()
+    base = local_dt.strftime("%Y-%m-%d %H:%M:%S")
+    if include_tz:
+        tz_off = local_dt.strftime("%z")
+        if len(tz_off) == 5:
+            tz_off = f"UTC{tz_off[:3]}:{tz_off[3:]}"
+        return f"{base} ({tz_off})" if tz_off else base
+    return base
+
+
 def log_audit_event(
     cursor,
     event_type: str,
@@ -3327,7 +3349,7 @@ def confirm_payment_atomic(
             "bookingReference": booking_ref,
             "pnrCode": pnr_code,
             "paymentRef": txn_ref,
-            "paidAt": now_iso,
+            "paidAt": format_local_dt(now_iso, include_tz=True),
             "status": target_b_status,
             "ticket": ticket,
         }
@@ -3441,7 +3463,7 @@ def get_ticket_data(ref_or_pnr: str, ticket_id: int = None):
             "verifyUrl": verify_url,
             "qrSvg": qr_service.generate_qr_svg(verify_url, size=180) if verify_url else None,
             "segments": segs,
-            "issuedAt": tr["issued_at"],
+            "issuedAt": format_local_dt(tr["issued_at"], include_tz=True) if tr["issued_at"] else None,
         }
         enriched_tickets.append(tr_dict)
 
@@ -3526,5 +3548,7 @@ def get_ticket_data(ref_or_pnr: str, ticket_id: int = None):
         "gate": f"G{b['flightId'] % 12 + 1}",
         "terminal": f"T{b['flightId'] % 3 + 1}",
         "returnFlightId": b["return_flight_id"],
-        "issuedAt": lead_enriched["issuedAt"] if lead_enriched else b["paid_at"],
+        "paidAt": format_local_dt(b["paid_at"], include_tz=True) if b["paid_at"] else None,
+        "createdAt": format_local_dt(b["created_at"], include_tz=True) if b["created_at"] else None,
+        "issuedAt": lead_enriched["issuedAt"] if (lead_enriched and lead_enriched.get("issuedAt")) else (format_local_dt(b["paid_at"], include_tz=True) if b["paid_at"] else None),
     }
