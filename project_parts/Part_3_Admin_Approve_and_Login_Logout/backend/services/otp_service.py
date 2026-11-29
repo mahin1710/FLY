@@ -7,52 +7,201 @@ Supports live SMTP delivery when configured, and honest notification_outbox + de
 
 import hashlib
 import hmac
+import html
 import json
 import os
 import secrets
-import smtplib
+from dataclasses import replace
 from datetime import datetime, timedelta
-from email.message import EmailMessage
 import database
 from config import Config
+from fly.config.email_config import EmailConfig, get_email_config
 from fly.middleware.auth import verify_booking_access
 
 DEV_MAILBOX_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "database", ".dev_mailbox")
 
 
+def _resolve_otp_email_config() -> EmailConfig:
+    """
+    Loads Brevo SMTP configuration from environment while also honoring any
+    runtime overrides patched onto `Config` (used in tests and custom configs).
+    """
+    cfg = get_email_config()
+    host = cfg.smtp_host
+    port = cfg.smtp_port
+    encryption = cfg.smtp_encryption
+    username = cfg.smtp_username
+    password = cfg.smtp_password
+    from_email = cfg.smtp_from_email
+
+    # Load from environment first, then honor any runtime patches applied directly to Config
+    if not os.environ.get("SMTP_HOST") and getattr(Config, "SMTP_HOST", ""):
+        host = Config.SMTP_HOST
+    elif getattr(Config, "SMTP_HOST", "") and os.environ.get("SMTP_HOST") and Config.SMTP_HOST != os.environ.get("SMTP_HOST"):
+        host = Config.SMTP_HOST
+
+    if getattr(Config, "SMTP_PORT", None) and str(Config.SMTP_PORT) != str(os.environ.get("SMTP_PORT", Config.SMTP_PORT)):
+        port = int(Config.SMTP_PORT)
+    elif not os.environ.get("SMTP_PORT") and getattr(Config, "SMTP_PORT", None):
+        port = int(Config.SMTP_PORT)
+
+    if not getattr(Config, "SMTP_USE_TLS", True) and os.environ.get("SMTP_ENCRYPTION", "STARTTLS").upper() == "STARTTLS":
+        encryption = "NONE"
+    elif not os.environ.get("SMTP_ENCRYPTION"):
+        encryption = "STARTTLS" if getattr(Config, "SMTP_USE_TLS", True) else "NONE"
+
+    if getattr(Config, "SMTP_USER", "") and not username:
+        username = Config.SMTP_USER
+    if getattr(Config, "SMTP_PASSWORD", "") and not password:
+        password = Config.SMTP_PASSWORD
+    if getattr(Config, "SMTP_FROM", "") and not os.environ.get("SMTP_FROM_EMAIL"):
+        from_email = Config.SMTP_FROM
+
+    return replace(
+        cfg,
+        smtp_host=host,
+        smtp_port=port,
+        smtp_encryption=encryption,
+        smtp_username=username,
+        smtp_password=password,
+        smtp_from_email=from_email,
+    )
+
+
+def _record_otp_email_log(
+    *,
+    email_type: str,
+    event_key: str,
+    recipient_email: str,
+    subject: str,
+    status: str,
+    provider_message_id: str = None,
+    error_message: str = None,
+    booking_reference: str = None,
+    user_id: int = None,
+    safe_details: dict = None,
+    cursor=None,
+):
+    """Records OTP dispatch in `email_logs` cleanly without ever storing raw OTP codes."""
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    own_conn = None
+    target_cur = cursor
+    if target_cur is None:
+        own_conn = database.get_db()
+        target_cur = own_conn.cursor()
+    try:
+        target_cur.execute(
+            """
+            INSERT INTO email_logs (
+                user_id, booking_reference, recipient_email, email_type, event_key,
+                subject, status, provider, provider_message_id, attempt_count,
+                last_error, payload_json, created_at, updated_at, sent_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'BREVO_SMTP', ?, 1, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                booking_reference,
+                recipient_email,
+                email_type,
+                event_key,
+                subject,
+                status,
+                provider_message_id,
+                error_message[:500] if error_message else None,
+                json.dumps(safe_details or {"otp": "[REDACTED]"}),
+                now_iso,
+                now_iso,
+                now_iso if status == "SENT" else None,
+            ),
+        )
+        if own_conn is not None:
+            own_conn.commit()
+    except Exception:
+        pass
+    finally:
+        if own_conn is not None:
+            own_conn.close()
+
+
+def _send_via_brevo_and_log(
+    *,
+    recipient_email: str,
+    subject: str,
+    html_body: str,
+    text_body: str,
+    email_type: str,
+    event_key: str,
+    booking_reference: str = None,
+    user_id: int = None,
+    safe_details: dict = None,
+    cursor=None,
+):
+    from fly.services.brevo_smtp_service import send_via_brevo_smtp
+
+    cfg = _resolve_otp_email_config()
+    res = send_via_brevo_smtp(
+        to_email=recipient_email,
+        subject=subject,
+        html_body=html_body,
+        text_body=text_body,
+        headers={"X-FLY-Email-Type": email_type, "X-FLY-Booking-Ref": booking_reference or ""},
+        config=cfg,
+    )
+    _record_otp_email_log(
+        email_type=email_type,
+        event_key=event_key,
+        recipient_email=recipient_email,
+        subject=subject,
+        status="SENT" if res.success else "FAILED",
+        provider_message_id=res.provider_message_id,
+        error_message=res.error_message,
+        booking_reference=booking_reference,
+        user_id=user_id,
+        safe_details=safe_details,
+        cursor=cursor,
+    )
+    return res
+
+
 def send_fly_email(recipient_email: str, subject: str, body: str, allow_dev_mailbox: bool = True) -> tuple:
     """
-    Central email dispatcher for FLY (OTP verification & cancellation notifications).
-    - If SMTP/MAIL_* is configured in environment: sends real email via smtplib (supports auth and local test SMTP).
-    - If explicitly disabled/unavailable (EMAIL_SIMULATED_UNAVAILABLE=true or SMTP error): fails loudly without silently accepting.
-    - If unconfigured in local development: stores message in gitignored database/.dev_mailbox/ (NEVER in API JSON or Admin UI).
+    Central email dispatcher for FLY OTP verification & cancellation notifications.
+    - Routes live SMTP emails through Brevo SMTP (`brevo_smtp_service`) + logs to `email_logs`.
+    - Fails loudly if EMAIL_SIMULATED_UNAVAILABLE=true or SMTP delivery fails.
+    - Stores preview JSON in gitignored database/.dev_mailbox/ in unconfigured local development.
     Returns (ok: bool, delivery_mode: str, error_msg: str|None).
     """
     if os.environ.get("EMAIL_SIMULATED_UNAVAILABLE", "").lower() in ("1", "true", "yes"):
         return False, "UNAVAILABLE", "Email delivery service is temporarily unavailable. Please retry shortly."
 
-    if Config.is_smtp_configured():
-        msg = EmailMessage()
-        msg["Subject"] = subject
-        msg["From"] = Config.SMTP_FROM
-        msg["To"] = recipient_email
-        msg.set_content(body)
-        try:
-            if Config.SMTP_PORT == 465 and not Config.SMTP_USE_TLS:
-                with smtplib.SMTP_SSL(Config.SMTP_HOST, Config.SMTP_PORT, timeout=12) as server:
-                    if Config.SMTP_USER and Config.SMTP_PASSWORD:
-                        server.login(Config.SMTP_USER, Config.SMTP_PASSWORD)
-                    server.send_message(msg)
-            else:
-                with smtplib.SMTP(Config.SMTP_HOST, Config.SMTP_PORT, timeout=12) as server:
-                    if Config.SMTP_USE_TLS:
-                        server.starttls()
-                    if Config.SMTP_USER and Config.SMTP_PASSWORD:
-                        server.login(Config.SMTP_USER, Config.SMTP_PASSWORD)
-                    server.send_message(msg)
+    cfg = _resolve_otp_email_config()
+    if cfg.is_ready_for_smtp or cfg.smtp_allow_noauth:
+        escaped_paragraphs = "".join(
+            f"<p style='margin:0 0 10px 0;'>{html.escape(line)}</p>"
+            for line in (body or "").splitlines()
+            if line.strip()
+        )
+        html_body = (
+            "<!DOCTYPE html><html><body style='font-family:Arial,sans-serif;background:#F1F5F9;padding:20px;'>"
+            "<div style='max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:10px;padding:24px;border:1px solid #E2E8F0;'>"
+            "<div style='font-size:20px;font-weight:800;color:#0F172A;margin-bottom:14px;'>FLY &bull; Fly Beyond Borders</div>"
+            f"<h2 style='font-size:17px;color:#0F172A;margin:0 0 12px 0;'>{html.escape(subject)}</h2>"
+            f"<div style='font-size:14px;color:#1E293B;line-height:1.55;'>{escaped_paragraphs}</div>"
+            "</div></body></html>"
+        )
+        res = _send_via_brevo_and_log(
+            recipient_email=recipient_email,
+            subject=subject,
+            html_body=html_body,
+            text_body=body,
+            email_type="CANCELLATION_OTP",
+            event_key=f"otp_msg:{secrets.token_hex(6)}",
+            safe_details={"subject": subject},
+        )
+        if res.success:
             return True, "SMTP_EMAIL", None
-        except Exception as exc:
-            return False, "SMTP_FAILED", f"Email delivery failed ({type(exc).__name__})."
+        return False, "SMTP_FAILED", res.error_message or "Email delivery failed via SMTP."
 
     if allow_dev_mailbox and Config.ENV != "production":
         try:
@@ -63,10 +212,10 @@ def send_fly_email(recipient_email: str, subject: str, body: str, allow_dev_mail
                 json.dump(
                     {
                         "to": recipient_email,
-                        "from": Config.SMTP_FROM,
+                        "from": cfg.smtp_from_email,
                         "subject": subject,
                         "body": body,
-                        "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
+                        "createdAt": database.format_local_dt(include_tz=True),
                     },
                     fp,
                     indent=2,
@@ -75,7 +224,7 @@ def send_fly_email(recipient_email: str, subject: str, body: str, allow_dev_mail
         except Exception as exc:
             return False, "MAILBOX_ERROR", str(exc)
 
-    return False, "UNCONFIGURED", "Email service is not configured on this server (MAIL_SERVER / SMTP_HOST missing)."
+    return False, "UNCONFIGURED", "Email service is not configured on this server (Brevo SMTP variables missing)."
 
 
 def send_cancellation_otp_email(recipient_email: str, customer_name: str, booking_ref: str, ticket_number: str, dep_city: str, arr_city: str, dep_date: str, raw_otp: str) -> tuple:
@@ -237,37 +386,53 @@ def mask_email(email: str) -> str:
     return f"{masked_local}@{domain}"
 
 
-def _send_smtp_email(recipient_email: str, booking_ref: str, raw_otp: str, total_amount: float, ttl_minutes: int) -> tuple:
-    """Attempts real SMTP email dispatch using configured environment credentials."""
-    msg = EmailMessage()
-    msg["Subject"] = f"FLY Payment Verification OTP ({raw_otp}) — Booking {booking_ref}"
-    msg["From"] = Config.SMTP_FROM
-    msg["To"] = recipient_email
-    msg.set_content(
-        f"Hello,\n\n"
-        f"Your FLY Flight Booking payment verification code is: {raw_otp}\n\n"
-        f"Booking Reference: {booking_ref}\n"
-        f"Amount Payable: BDT {int(round(float(total_amount or 0))):,}\n"
-        f"Valid For: {ttl_minutes} minutes (while your seat hold remains active)\n\n"
-        f"Enter this 6-digit OTP on the Checkout & Payment page to confirm your booking and issue your e-ticket.\n"
-        f"If you did not initiate this booking, do not share this code.\n\n"
-        f"— FLY Aviation Support ({Config.SUPPORT_EMAIL})\n"
-    )
+def _send_smtp_email(
+    recipient_email: str,
+    booking_ref: str,
+    raw_otp: str,
+    total_amount: float,
+    ttl_minutes: int,
+    exp_local: str = "",
+    user_id: int = None,
+    cursor=None,
+) -> tuple:
+    """Dispatches branded HTML + plain-text payment OTP email via Brevo SMTP and records to `email_logs`."""
+    from fly.services import email_service
 
-    try:
-        if Config.SMTP_PORT == 465 and not Config.SMTP_USE_TLS:
-            with smtplib.SMTP_SSL(Config.SMTP_HOST, Config.SMTP_PORT, timeout=12) as server:
-                server.login(Config.SMTP_USER, Config.SMTP_PASSWORD)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(Config.SMTP_HOST, Config.SMTP_PORT, timeout=12) as server:
-                if Config.SMTP_USE_TLS:
-                    server.starttls()
-                server.login(Config.SMTP_USER, Config.SMTP_PASSWORD)
-                server.send_message(msg)
-        return True, None
-    except Exception as exc:
-        return False, str(exc)
+    cfg = _resolve_otp_email_config()
+    subject = f"FLY Payment Verification OTP ({raw_otp}) — Booking {booking_ref}"
+    payload = {
+        "preheader": f"Your 6-digit FLY payment OTP for {booking_ref} expires in {ttl_minutes} minutes.",
+        "otp_code": raw_otp,
+        "booking_reference": booking_ref,
+        "amount_formatted": f"BDT {int(round(float(total_amount or 0))):,}",
+        "ttl_minutes": ttl_minutes,
+        "expires_at_local": exp_local or database.format_local_dt(include_tz=True),
+    }
+    html_body, text_body = email_service.render_email_bodies(
+        email_service.EMAIL_TYPE_PAYMENT_OTP,
+        subject,
+        payload,
+        cfg=cfg,
+    )
+    res = _send_via_brevo_and_log(
+        recipient_email=recipient_email,
+        subject=f"FLY Payment Verification OTP — Booking {booking_ref}",
+        html_body=html_body,
+        text_body=text_body,
+        email_type=email_service.EMAIL_TYPE_PAYMENT_OTP,
+        event_key=f"payotp:{booking_ref}:{secrets.token_hex(4)}",
+        booking_reference=booking_ref,
+        user_id=user_id,
+        safe_details={
+            "booking_reference": booking_ref,
+            "amount_formatted": payload["amount_formatted"],
+            "ttl_minutes": ttl_minutes,
+            "otp_code": "[REDACTED]",
+        },
+        cursor=cursor,
+    )
+    return res.success, res.error_message
 
 
 def send_payment_otp(booking_ref: str, user: dict, recipient_email: str = None, ip_address: str = None) -> tuple:
@@ -344,14 +509,43 @@ def send_payment_otp(booking_ref: str, user: dict, recipient_email: str = None, 
 
         delivery_mode = "DEV_OUTBOX"
         outbox_status = "DISPATCHED_LOCAL_OUTBOX"
-        smtp_err = None
-        if Config.is_smtp_configured():
-            sent_ok, smtp_err = _send_smtp_email(target_email, ref, raw_otp, booking["total_amount"], otp_ttl)
+        exp_local = database.format_local_dt(exp_iso, include_tz=True)
+        cfg = _resolve_otp_email_config()
+        if cfg.is_ready_for_smtp or cfg.smtp_allow_noauth:
+            sent_ok, smtp_err = _send_smtp_email(
+                target_email,
+                ref,
+                raw_otp,
+                booking["total_amount"],
+                otp_ttl,
+                exp_local=exp_local,
+                user_id=user["id"],
+                cursor=cursor,
+            )
             if not sent_ok:
                 cursor.execute("ROLLBACK;")
-                return 502, {"error": f"Failed to deliver OTP email via SMTP: {smtp_err}", "code": "SMTP_DELIVERY_FAILED"}
+                return 502, {"error": f"Failed to deliver OTP email via Brevo SMTP: {smtp_err}", "code": "SMTP_DELIVERY_FAILED"}
             delivery_mode = "SMTP_EMAIL"
             outbox_status = "SENT_SMTP"
+        elif Config.ENV != "production":
+            try:
+                os.makedirs(DEV_MAILBOX_DIR, exist_ok=True)
+                ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+                fname = f"{ts}_{secrets.token_hex(4)}.json"
+                with open(os.path.join(DEV_MAILBOX_DIR, fname), "w", encoding="utf-8") as fp:
+                    json.dump(
+                        {
+                            "to": target_email,
+                            "from": cfg.smtp_from_email,
+                            "subject": f"FLY Payment Verification OTP ({raw_otp}) — Booking {ref}",
+                            "body": f"Your FLY Payment Verification OTP for {ref} is {raw_otp} (valid until {exp_local}).",
+                            "createdAt": database.format_local_dt(include_tz=True),
+                        },
+                        fp,
+                        indent=2,
+                    )
+            except Exception:
+                pass
 
         cursor.execute(
             """
@@ -403,12 +597,13 @@ def send_payment_otp(booking_ref: str, user: dict, recipient_email: str = None, 
             "maskedEmail": mask_email(target_email),
             "deliveryMode": delivery_mode,
             "expiresAt": exp_iso,
+            "expiresAtLocal": exp_local,
             "ttlSeconds": max(1, int((otp_exp_dt - now_dt).total_seconds())),
             "maxAttempts": Config.PAYMENT_OTP_MAX_ATTEMPTS,
             "message": (
-                f"A 6-digit verification OTP was sent to {mask_email(target_email)}. Check your inbox and enter it below to confirm payment."
+                f"A 6-digit verification OTP was sent via Brevo SMTP to {mask_email(target_email)}. Check your inbox and enter it below to confirm payment."
                 if delivery_mode == "SMTP_EMAIL"
-                else f"Local Dev Outbox Mode: SMTP is not configured, so your 6-digit OTP for {mask_email(target_email)} was logged to notification_outbox."
+                else f"Local Sandbox OTP Mode (Brevo SMTP credentials not yet configured in .env): OTP generated for {mask_email(target_email)}."
             ),
         }
         # Only reveal devOtp in non-production local sandbox when SMTP is unconfigured
