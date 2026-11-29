@@ -46,6 +46,17 @@ flowchart LR
     MOB["Phone QR Scanner (Same LAN)"] -->|"GET /ticket/verify/<token>"| VER["pages.py -> qr_service.verify_ticket_token() -> ticket_verify.html"]
 ```
 
+### Quick Connection Chains: Konta Kar Sathe Connected & Kibhabe Kaj Kore
+1. **Seat Map Load + Live SSE:** `/flights/<id>/seats` (`pages.py L24`) → `seat_map.html` → `seat_selection.js` (`loadSeats L445` + `startRealtimeSync L772`) → `GET /api/flights/<id>/seats` & `/seats/stream` (`catalog.py L478, L486`) → `get_flight_seats()` (`database.py L1559`) → SQLite `[seats + reservations]`. *(Kaj: Expired hold clean kore live AVAILABLE/LOCKED/BOOKED status UI-te dekhay.)*
+2. **Seat Click + Infant Rule + Fare:** `seat_selection.js` (`toggleSeat L540` + `updateSelectionSummary L597`) → `POST /api/flights/fare-breakdown` (`catalog.py L501`) → `calculate_fare_breakdown()` (`database.py L1707`) → `Config.get_traveller_fare_rules()` (`config.py L175`). *(Kaj: Server Decimal math diye Adult=100%, Child=75%, Seated Infant=50% & BDT 0 lap fee, ar Lap Infant=10% calculate kore.)*
+3. **Double-Booking Prevention Lock:** `#btnHoldSeatsContinue` (`seat_map.html L182`) → `holdSelectedSeats()` (`seat_selection.js L705`) → `POST /api/bookings/hold` (`bookings.py L115`) → `hold_seats_atomic()` (`database.py L2214`) → `BEGIN IMMEDIATE` + sorted IDs + `idx_active_seat_reservation` → Redirect `/checkout?ref=BK-...`. *(Kaj: 50 jon ekshathe click korleo 1 jon pay `201`, baki 49 jon `409 Conflict`; 15 min pore `app.py L104` daemon lock free kore.)*
+4. **Checkout Countdown, Extend & Seat Swap:** `checkout.html` → `checkout_portal.js` (`initCheckout L68`, `startCountdown L48`) → `GET /api/bookings/<ref>` (`bookings.py L218`), `+2 Min Extend` (`#btnExtendLock L473` → `extend_lock_atomic L2615`), ebong `syncDetailsToServer L387` → `PUT /api/bookings/<ref>/details` (`bookings.py L285, L412+`). *(Kaj: Timer chole, 1-bar extend kora jay, ebong infant seat swap korle DB-te seat lock/release auto update hoy.)*
+5. **Brevo Payment Email OTP:** `#btnSendPaymentOtp` (`checkout.html L118`) → `checkout_portal.js L505` → `POST /api/bookings/<ref>/payment-otp` (`bookings.py L594`) → `otp_service.send_payment_otp()` (`otp_service.py L438`) → `_send_smtp_email()` (`L389`) → Brevo SMTP + `[payment_otp_challenges + email_logs]`. *(Kaj: 6-digit OTP-er SHA-256 hash DB-te save kore real email pathay.)*
+6. **Payment Capture, PNR, Ticket/QR & Email:** `#btnConfirmPay` (`checkout_portal.js L541`) → `POST /api/bookings/confirm` (`bookings.py L607`) → `confirm_payment_atomic()` (`database.py L2967`) → `verify_and_consume_otp_in_tx()` + `payments(idempotency_key)` + `financial_ledger_entries` + `_issue_tickets_and_qr_in_tx()` (`L2757`) → `qr_service.issue_qr_for_ticket()` (`L131`) → post-commit `email_service.trigger_booking_confirmation_and_eticket()` (`email_service.py L813`). *(Kaj: Double-charge atkay, ledger & ticket/QR commit kore, ebong confirmation + PDF email pathay.)*
+7. **E-Ticket View, PDF & Phone QR Scan:** `/ticket/<pnr>` (`ticket.html L178`) → `GET /api/reservations/ticket/<pnr>` (`bookings.py L1018`) & `GET /api/tickets/<pnr>/pdf` (`bookings.py L1075` → `pdf_service.py L215`); Phone scan → `http://<LAN-IP>:5000/ticket/verify/<token>` (`config.py L77`) → `pages.py L91` → `qr_service.verify_ticket_token()` (`L270`) → `ticket_verify.html`. *(Kaj: Laptop LAN IP use koray same Wi-Fi-er phone QR scan kore live verification dekhte pare.)*
+
+---
+
 ---
 
 ## 3. Part 1A: **Seat Management** — Line-by-Line Execution & Call Links

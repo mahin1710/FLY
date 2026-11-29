@@ -3,7 +3,8 @@ FLY Web Pages Blueprint
 Separates Public Passenger, Registered Passenger, and Administration HTML routes.
 """
 
-from flask import Blueprint, render_template, request, redirect
+import os
+from flask import Blueprint, render_template, request, redirect, send_file, current_app, abort
 
 pages_bp = Blueprint("pages", __name__)
 
@@ -218,3 +219,39 @@ def legacy_spa_redirect():
 def legacy_seat_redirect():
     fid = request.args.get("flightId", "1")
     return redirect(f"/flights/{fid}/seats")
+
+
+@pages_bp.route("/download/part1-viva-guide")
+def download_part1_viva_docx():
+    doc_path = os.path.join(
+        current_app.root_path,
+        "project_parts",
+        "Part_1_Seat_Management_and_Ticket_Confirmation",
+        "FLY_Part1_Viva_Preparation_Guide.docx",
+    )
+    if not os.path.isfile(doc_path):
+        abort(404)
+    return send_file(
+        doc_path,
+        as_attachment=True,
+        download_name="FLY_Part1_Viva_Preparation_Guide.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
+@pages_bp.route("/download/part1-viva-guide.md")
+def download_part1_viva_md():
+    md_path = os.path.join(
+        current_app.root_path,
+        "project_parts",
+        "Part_1_Seat_Management_and_Ticket_Confirmation",
+        "VIVA_GUIDE_Seat_Management_and_Ticket_Confirmation.md",
+    )
+    if not os.path.isfile(md_path):
+        abort(404)
+    return send_file(
+        md_path,
+        as_attachment=True,
+        download_name="VIVA_GUIDE_Seat_Management_and_Ticket_Confirmation.md",
+        mimetype="text/markdown",
+    )
