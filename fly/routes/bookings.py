@@ -147,19 +147,30 @@ def api_hold_seats():
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid baggage or add-on numeric values."}), 400
 
-    pax_list = data.get("passengerData") or data.get("passengers") or []
+    pax_list = data.get("passengerAssignments") or data.get("passengerData") or data.get("passengers") or []
     if not pax_list and (data.get("adults") or data.get("children") or data.get("infants")):
         try:
-            a_cnt = max(1, int(data.get("adults") or 1))
+            a_cnt = max(0, int(data.get("adults") if data.get("adults") is not None else 1))
             c_cnt = max(0, int(data.get("children") or 0))
             i_cnt = max(0, int(data.get("infants") or 0))
+            si_cnt = max(0, int(data.get("seatedInfants") or 0))
         except (ValueError, TypeError):
             return jsonify({"error": "Invalid passenger category counts."}), 400
-        if i_cnt > a_cnt:
+        if a_cnt < 1:
+            return jsonify({"error": "At least 1 accompanying Adult (12+ years) is required per booking.", "code": "INVALID_PASSENGERS"}), 400
+        if not Config.ALLOW_INFANTS_EXCEED_ADULTS and i_cnt > a_cnt:
             return jsonify({"error": "Each infant must be accompanied by an adult passenger.", "code": "INVALID_PASSENGERS"}), 400
-        if len(int_seat_ids) != (a_cnt + c_cnt):
-            return jsonify({"error": f"Selected seats ({len(int_seat_ids)}) must match Adults + Children ({a_cnt + c_cnt}).", "code": "SEAT_PAX_MISMATCH"}), 400
-        pax_list = ([{"type": "adult"} for _ in range(a_cnt)] + [{"type": "child"} for _ in range(c_cnt)] + [{"type": "infant"} for _ in range(i_cnt)])
+        if si_cnt > i_cnt:
+            si_cnt = i_cnt
+        needed_seats = a_cnt + c_cnt + si_cnt
+        if len(int_seat_ids) != needed_seats:
+            return jsonify({"error": f"Selected seats ({len(int_seat_ids)}) must match Adults + Children + Seated Infants ({needed_seats}).", "code": "SEAT_PAX_MISMATCH"}), 400
+        pax_list = (
+            [{"type": "adult", "hasOwnSeat": True} for _ in range(a_cnt)]
+            + [{"type": "child", "hasOwnSeat": True} for _ in range(c_cnt)]
+            + [{"type": "infant", "hasOwnSeat": True} for _ in range(si_cnt)]
+            + [{"type": "infant", "hasOwnSeat": False} for _ in range(i_cnt - si_cnt)]
+        )
 
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "local").split(",")[0].strip()
     success, msg, code, hold_info = database.hold_seats_atomic(
@@ -186,7 +197,7 @@ def api_hold_seats():
     )
 
     if not success:
-        status_code = 409 if code == "SEAT_UNAVAILABLE" else 400
+        status_code = 409 if code in ("SEAT_UNAVAILABLE", "FARE_CHANGED") else 400
         return jsonify({"error": msg, "code": code, "details": hold_info}), status_code
 
     return jsonify({"success": True, "status": "PENDING_PAYMENT", "message": msg, **hold_info}), 201
@@ -304,17 +315,13 @@ def api_update_booking_details(booking_ref):
             SELECT s.id, s.column, s.row FROM reservations r
             JOIN seats s ON r.id_seat = s.id
             WHERE r.booking_reference = ? AND r.id_flight = ?
+            ORDER BY r.id ASC
             """,
             (ref, booking["id_flight"]),
         ).fetchall()
 
-        seat_upgrade_fee = 0.0
-        if booking["fare_breakdown"]:
-            try:
-                old_fb = json.loads(booking["fare_breakdown"])
-                seat_upgrade_fee = float(old_fb.get("seatUpgradeFee") or 0.0)
-            except Exception:
-                seat_upgrade_fee = 0.0
+        f_dep_row = cursor.execute("SELECT dep_datetime FROM flights WHERE id = ?", (booking["id_flight"],)).fetchone()
+        dep_date_str = str(f_dep_row["dep_datetime"] or "")[:10] if f_dep_row else None
 
         nbr_luggages = int(data.get("nbrLuggages") if data.get("nbrLuggages") is not None else (booking["nbr_luggages"] or 0))
         weight = float(data.get("weight") if data.get("weight") is not None else (booking["weight"] or 0.0))
@@ -333,22 +340,67 @@ def api_update_booking_details(booking_ref):
         if booking["return_flight_id"]:
             all_fids.append(int(booking["return_flight_id"]))
 
-        adults_count, children_count, infants_count = 0, 0, 0
+        adults_count, children_count, infants_count, seated_infants_count = 0, 0, 0, 0
+        existing_pax = []
+        if booking["passenger_data"]:
+            try:
+                existing_pax = json.loads(booking["passenger_data"]) or []
+            except Exception:
+                existing_pax = []
+
+        normalized_pax = []
         if passengers and isinstance(passengers, list):
-            for p in passengers:
-                pt = str(p.get("type") or p.get("passengerType") or "adult").lower()
-                if "infant" in pt:
+            for idx, p in enumerate(passengers):
+                prev = existing_pax[idx] if idx < len(existing_pax) and isinstance(existing_pax[idx], dict) else {}
+                pt_raw = str(p.get("type") or p.get("passengerType") or prev.get("type") or "adult").lower()
+                if "infant" in pt_raw:
+                    pt = "infant"
                     infants_count += 1
-                elif "child" in pt:
+                    has_own = bool(p.get("hasOwnSeat", p.get("hasSeat", prev.get("hasOwnSeat", p.get("seatId") is not None or prev.get("seatId") is not None))))
+                    if has_own:
+                        seated_infants_count += 1
+                elif "child" in pt_raw:
+                    pt = "child"
                     children_count += 1
-                else:
+                    has_own = True
+                elif "adult" in pt_raw:
+                    pt = "adult"
                     adults_count += 1
+                    has_own = True
+                else:
+                    cursor.execute("ROLLBACK;")
+                    return jsonify({"error": f"Passenger {idx + 1}: invalid category '{pt_raw}'.", "code": "INVALID_PASSENGER_AGE"}), 400
+
+                dob_val = p.get("dob") or p.get("dateOfBirth")
+                age_val = p.get("age")
+                ok_age, err_age, computed_age = database.validate_passenger_category_and_age(pt, dob_val, age_val, dep_date_str)
+                if not ok_age:
+                    cursor.execute("ROLLBACK;")
+                    return jsonify({"error": f"Passenger {idx + 1}: {err_age}", "code": "INVALID_PASSENGER_AGE"}), 400
+
+                merged = dict(prev)
+                merged.update(p)
+                merged["type"] = pt
+                merged["hasOwnSeat"] = has_own
+                if computed_age is not None:
+                    merged["computedAge"] = computed_age
+                normalized_pax.append(merged)
+
         if adults_count == 0:
+            if normalized_pax:
+                cursor.execute("ROLLBACK;")
+                return jsonify({"error": "At least 1 accompanying Adult (12+ years) is required per booking.", "code": "INVALID_PASSENGERS"}), 400
             adults_count = max(1, len(seat_rows) or 1)
-        if infants_count > adults_count:
+        if not Config.ALLOW_INFANTS_EXCEED_ADULTS and infants_count > adults_count:
             cursor.execute("ROLLBACK;")
             return jsonify({"error": "Each infant must be accompanied by an adult passenger.", "code": "INVALID_PASSENGERS"}), 400
 
+        needed_seats = adults_count + children_count + seated_infants_count
+        if normalized_pax and len(seat_rows) != needed_seats:
+            cursor.execute("ROLLBACK;")
+            return jsonify({"error": f"Reserved seats ({len(seat_rows)}) do not match seated passengers ({needed_seats}).", "code": "SEAT_PAX_MISMATCH"}), 400
+
+        has_exp_sids = any(p.get("seatId") is not None for p in normalized_pax)
         fare_breakdown = database.calculate_fare_breakdown(
             flight_ids=all_fids,
             cabin_class=booking["cabin_class"] or "Economy",
@@ -359,10 +411,24 @@ def api_update_booking_details(booking_ref):
             luggage_weight=weight,
             meal_fee=meal_fee,
             insurance=insurance,
-            seat_upgrade_fee=seat_upgrade_fee,
             promo_code=promo_code,
             seat_ids=[r["id"] for r in seat_rows],
+            passenger_assignments=normalized_pax if has_exp_sids else None,
+            seated_infants=seated_infants_count if normalized_pax else None,
         )
+        pf_list = fare_breakdown.get("passengerFares") or []
+        for idx, entry in enumerate(normalized_pax):
+            if idx < len(pf_list):
+                pf = pf_list[idx]
+                entry["seatId"] = pf["seatId"]
+                entry["seatCode"] = pf["seatCode"]
+                entry["seatClass"] = pf["seatClass"]
+                entry["baseFare"] = pf["baseFare"]
+                entry["fareRatePct"] = pf["fareRatePct"]
+                entry["ticketFare"] = pf["ticketFare"]
+                entry["seatSelectionFee"] = pf["seatSelectionFee"]
+                entry["finalFare"] = pf["finalFare"]
+
         total_fare = float(fare_breakdown["totalPayable"])
         discount_amt = float(fare_breakdown.get("discount") or 0.0)
 
@@ -375,7 +441,7 @@ def api_update_booking_details(booking_ref):
             WHERE booking_reference = ?
             """,
             (
-                json.dumps(passengers) if passengers else booking["passenger_data"],
+                json.dumps(normalized_pax) if normalized_pax else booking["passenger_data"],
                 nbr_luggages,
                 weight,
                 json.dumps(extras_data),
@@ -446,6 +512,7 @@ def api_confirm_payment():
         issuance_scenario=data.get("issuanceScenario") or "ISSUED_IMMEDIATELY",
         ip_address=ip,
         otp_code=otp_code or None,
+        accept_price_change=bool(data.get("acceptPriceChange") or data.get("confirmPriceChange")),
     )
 
     if not success:
@@ -453,9 +520,9 @@ def api_confirm_payment():
             410 if code in ("RESERVATION_EXPIRED", "PAYMENT_TIMEOUT", "OTP_EXPIRED") else
             (403 if code == "FORBIDDEN" else
             (429 if code == "OTP_LOCKED" else
-            (409 if code in ("CONFLICT", "DUPLICATE_PAYMENT_ATTEMPT") else 400)))
+            (409 if code in ("CONFLICT", "DUPLICATE_PAYMENT_ATTEMPT", "FARE_CHANGED", "SEAT_UNAVAILABLE") else 400)))
         )
-        return jsonify({"error": msg, "code": code}), status_code
+        return jsonify({"error": msg, "code": code, "details": result_data}), status_code
 
     return jsonify({"success": True, "status": "CONFIRMED", "message": msg, **result_data})
 

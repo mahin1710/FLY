@@ -71,12 +71,35 @@ def _build_ticket_page_content(ticket: dict, verify_url: str = None):
         y -= 15
 
     content_cmds.extend([
-        "0.85 0.88 0.92 RG 1 w 50 416 m 545 416 l S",
-        "BT /F2 11 Tf 50 398 Td (FARE & PAYMENT SUMMARY) Tj ET",
-        f"BT /F1 10 Tf 50 382 Td (Total Paid: BDT {_pdf_escape(int(round(float(ticket.get('totalAmount') or 0))))}) Tj ET",
-        f"BT /F1 10 Tf 50 366 Td (Payment Ref: {_pdf_escape(ticket.get('paymentRef') or 'N/A')}) Tj ET",
-        f"BT /F1 9 Tf 50 350 Td (Issued At (UTC): {_pdf_escape(ticket.get('issuedAt') or 'Pending')}) Tj ET",
-        "0.85 0.88 0.92 RG 1 w 50 332 m 545 332 l S",
+        "0.85 0.88 0.92 RG 1 w 50 424 m 545 424 l S",
+        "BT /F2 11 Tf 50 408 Td (FARE & PAYMENT SUMMARY) Tj ET",
+        f"BT /F1 10 Tf 50 392 Td (Grand Total Paid: BDT {_pdf_escape(f\"{int(round(float(ticket.get('totalAmount') or 0))):,}\")}   |   Payment Ref: {_pdf_escape(ticket.get('paymentRef') or 'N/A')}) Tj ET",
+    ])
+    fb = ticket.get("fareBreakdown") or {}
+    pax_fares = fb.get("passengerFares") or []
+    fy = 376
+    if pax_fares:
+        summary_hdr = (
+            f"Adult: BDT {int(round(float(fb.get('adultTotal') or 0))):,} | "
+            f"Child: BDT {int(round(float(fb.get('childTotal') or 0))):,} | "
+            f"Infant: BDT {int(round(float(fb.get('infantTotal') or 0))):,} | "
+            f"Seat Fees: BDT {int(round(float(fb.get('seatSelectionFees') or fb.get('seatUpgradeFee') or 0))):,} | "
+            f"Taxes/Chg: BDT {int(round(float(fb.get('taxesAndCharges') or ((fb.get('taxes') or 0) + (fb.get('airlineCharges') or 0))))):,}"
+        )
+        content_cmds.append(f"BT /F1 8 Tf 50 {fy} Td ({_pdf_escape(summary_hdr)}) Tj ET")
+        fy -= 12
+        for pf in pax_fares[:3]:
+            pf_line = (
+                f"{pf.get('label', 'Pax')} ({pf.get('seatCode', '--')} {pf.get('seatClass', 'Economy')}): "
+                f"Base BDT {int(round(float(pf.get('baseFare') or 0))):,} x {pf.get('fareRatePct', 100)}% = "
+                f"BDT {int(round(float(pf.get('ticketFare') or 0))):,}"
+                + (f" + Fee {int(round(float(pf.get('seatSelectionFee') or 0))):,}" if float(pf.get("seatSelectionFee") or 0) > 0 else "")
+            )
+            content_cmds.append(f"BT /F1 8 Tf 50 {fy} Td ({_pdf_escape(pf_line)}) Tj ET")
+            fy -= 11
+    content_cmds.extend([
+        f"BT /F1 8 Tf 50 {min(fy, 344)} Td (Issued At (UTC): {_pdf_escape(ticket.get('issuedAt') or 'Pending')}) Tj ET",
+        "0.85 0.88 0.92 RG 1 w 50 330 m 545 330 l S",
     ])
 
     has_qr_img = bool(is_issued and verify_url)

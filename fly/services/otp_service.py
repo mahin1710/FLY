@@ -98,6 +98,7 @@ def send_cancellation_otp_email(recipient_email: str, customer_name: str, bookin
     return send_fly_email(recipient_email, subject, body)
 
 
+
 def send_cancellation_received_email(recipient_email: str, customer_name: str, booking_ref: str, ticket_number: str, dep_city: str, arr_city: str, refund_amount_text: str) -> tuple:
     subject = "FLY - Cancellation Request Received"
     body = (
@@ -115,6 +116,7 @@ def send_cancellation_received_email(recipient_email: str, customer_name: str, b
         f"FLY Customer Support Team\n"
     )
     return send_fly_email(recipient_email, subject, body)
+
 
 
 def send_cancellation_accepted_email(recipient_email: str, customer_name: str, booking_ref: str, ticket_number: str, dep_city: str, arr_city: str, original_text: str, deduction_text: str, refund_text: str, refund_method: str, refund_status: str) -> tuple:
@@ -140,6 +142,7 @@ def send_cancellation_accepted_email(recipient_email: str, customer_name: str, b
     return send_fly_email(recipient_email, subject, body)
 
 
+
 def send_cancellation_rejected_email(recipient_email: str, customer_name: str, booking_ref: str, ticket_number: str, rejection_reason: str) -> tuple:
     subject = "FLY - Ticket Cancellation Request Update"
     body = (
@@ -153,6 +156,56 @@ def send_cancellation_rejected_email(recipient_email: str, customer_name: str, b
         f"Please visit My Bookings for more information.\n\n"
         f"Thank you,\n"
         f"FLY Customer Support Team\n"
+    )
+    return send_fly_email(recipient_email, subject, body)
+
+
+
+def send_booking_confirmation_email(
+    recipient_email: str,
+    customer_name: str,
+    booking_ref: str,
+    pnr_code: str,
+    route_text: str,
+    dep_datetime: str,
+    fare_breakdown: dict,
+    total_amount: float,
+    ticket_numbers: list,
+) -> tuple:
+    if not recipient_email or "@" not in recipient_email:
+        return False, "SKIPPED", "Missing recipient email"
+    fb = fare_breakdown or {}
+    pax_lines = []
+    for pf in fb.get("passengerFares") or []:
+        pax_lines.append(
+            f"- {pf.get('label', 'Passenger')} ({pf.get('passengerType', 'adult').title()}) | "
+            f"Seat: {pf.get('seatCode', '--')} ({pf.get('seatClass', 'Economy')}) | "
+            f"Base: BDT {int(round(float(pf.get('baseFare') or 0))):,} x {pf.get('fareRatePct', 100)}% = "
+            f"Ticket BDT {int(round(float(pf.get('ticketFare') or 0))):,}"
+            + (f" + Seat Fee BDT {int(round(float(pf.get('seatSelectionFee') or 0))):,}" if float(pf.get("seatSelectionFee") or 0) > 0 else "")
+            + f" -> Final: BDT {int(round(float(pf.get('finalFare') or 0))):,}"
+        )
+    pax_block = "\n".join(pax_lines) if pax_lines else "Standard itinerary fare applied."
+    subject = f"FLY - Booking Confirmed & E-Ticket Issued (PNR {pnr_code})"
+    body = (
+        f"Dear {customer_name or 'Customer'},\n\n"
+        f"Your FLY flight booking is confirmed and your e-ticket(s) have been issued.\n\n"
+        f"Booking Reference: {booking_ref}\n"
+        f"PNR Code: {pnr_code}\n"
+        f"Route: {route_text}\n"
+        f"Departure: {dep_datetime}\n"
+        f"E-Ticket Number(s): {', '.join(ticket_numbers or []) or 'Issued'}\n\n"
+        f"Passenger Fare Summary:\n{pax_block}\n\n"
+        f"Adult Total: BDT {int(round(float(fb.get('adultTotal') or 0))):,}\n"
+        f"Child Total: BDT {int(round(float(fb.get('childTotal') or 0))):,}\n"
+        f"Infant Total: BDT {int(round(float(fb.get('infantTotal') or 0))):,}\n"
+        f"Seat Selection Fees: BDT {int(round(float(fb.get('seatSelectionFees') or fb.get('seatUpgradeFee') or 0))):,}\n"
+        f"Taxes & Other Charges: BDT {int(round(float(fb.get('taxesAndCharges') or ((fb.get('taxes') or 0) + (fb.get('airlineCharges') or 0))))):,}\n"
+        f"Promo Discount: -BDT {int(round(float(fb.get('discount') or 0))):,}\n"
+        f"Grand Total Paid: BDT {int(round(float(total_amount or fb.get('totalPayable') or 0))):,}\n\n"
+        f"You can view, download PDF, or verify QR tickets anytime from My Bookings.\n\n"
+        f"Thank you,\n"
+        f"FLY Aviation Support ({Config.SUPPORT_EMAIL})\n"
     )
     return send_fly_email(recipient_email, subject, body)
 

@@ -17,7 +17,8 @@ import os
 import hashlib
 import secrets
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
+from decimal import Decimal, ROUND_HALF_UP
 from config import Config
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1332,10 +1333,103 @@ def _seat_category(col: str, row_num: int) -> str:
     return "Aisle"
 
 
+def _seat_class_label(tier_name: str) -> str:
+    tn = (tier_name or "economy").strip().lower()
+    if tn.startswith("first"):
+        return "First Class"
+    if tn.startswith("bus"):
+        return "Business"
+    if tn.startswith("prem"):
+        return "Premium Economy"
+    return "Economy"
+
+
+def _seat_selection_fee_dec(col: str, row_num: int) -> Decimal:
+    cat = _seat_category(col, row_num)
+    if cat in ("Exit Row", "Extra Legroom"):
+        return Decimal(str(Config.EXIT_ROW_SEAT_FEE_BDT)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return Decimal("0.00")
+
+
+def _tier_unit_price_dec(f_dict: dict, tier_name: str) -> Decimal:
+    econ = Decimal(str(f_dict.get("economy_price") or 3500))
+    bus = Decimal(str(f_dict.get("business_price"))) if f_dict.get("business_price") else (econ * Decimal("1.7")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    first_p = Decimal(str(f_dict.get("first_price"))) if f_dict.get("first_price") else (econ * Decimal("2.4")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    prem = (econ * Decimal("1.35")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    tn = (tier_name or "economy").strip().lower()
+    if tn.startswith("first"):
+        return first_p.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if tn.startswith("bus"):
+        return bus.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if tn.startswith("prem"):
+        return prem.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return econ.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def validate_passenger_category_and_age(pax_type: str, dob_str: str = None, age_val=None, travel_date_str: str = None) -> tuple:
+    """
+    Validates passenger age or Date of Birth against FLY's backend traveller categories:
+      - adult:  12+ years
+      - child:  2–11 years
+      - infant: Under 2 years (0–1 years)
+    Returns (valid: bool, error_message: str|None, computed_age_years: int|None).
+    """
+    pt = (pax_type or "adult").strip().lower()
+    if "infant" in pt:
+        norm = "infant"
+    elif "child" in pt:
+        norm = "child"
+    elif "adult" in pt:
+        norm = "adult"
+    else:
+        return False, f"Invalid passenger category '{pax_type}'. Must be Adult, Child, or Infant.", None
+
+    age_years = None
+    if dob_str is not None and str(dob_str).strip():
+        clean_dob = str(dob_str).strip()[:10]
+        try:
+            dob_date = datetime.strptime(clean_dob, "%Y-%m-%d").date()
+        except ValueError:
+            return False, f"Invalid Date of Birth '{dob_str}'. Expected YYYY-MM-DD format.", None
+
+        ref_date = datetime.utcnow().date()
+        if travel_date_str and str(travel_date_str).strip():
+            try:
+                ref_date = datetime.strptime(str(travel_date_str).strip()[:10], "%Y-%m-%d").date()
+            except ValueError:
+                pass
+        if dob_date > ref_date or dob_date > datetime.utcnow().date():
+            return False, "Date of Birth cannot be in the future.", None
+        age_years = ref_date.year - dob_date.year - ((ref_date.month, ref_date.day) < (dob_date.month, dob_date.day))
+    elif age_val is not None and str(age_val).strip() != "":
+        try:
+            age_years = int(age_val)
+        except (ValueError, TypeError):
+            return False, f"Invalid numeric age '{age_val}'.", None
+        if age_years < 0 or age_years > 120:
+            return False, f"Invalid age '{age_years}'. Must be between 0 and 120.", None
+    else:
+        return True, None, None
+
+    if norm == "adult" and age_years < 12:
+        return False, f"Adult passenger must be at least 12 years old on departure (provided age: {age_years}).", age_years
+    if norm == "child" and not (2 <= age_years <= 11):
+        return False, f"Child passenger must be between 2 and 11 years old on departure (provided age: {age_years}).", age_years
+    if norm == "infant" and not (0 <= age_years < 2):
+        return False, f"Infant passenger must be under 2 years old on departure (provided age: {age_years}).", age_years
+    return True, None, age_years
+
+
 def get_flight_seats(flight_id: int, current_account_id: int = None):
     cleanup_expired_holds()
     conn = get_db()
     cursor = conn.cursor()
+
+    f_row = cursor.execute(
+        "SELECT id, economy_price, business_price, first_price FROM flights WHERE id = ?",
+        (flight_id,),
+    ).fetchone()
+    f_dict = dict(f_row) if f_row else {"economy_price": 3500.0}
 
     seats = cursor.execute("SELECT id, column, row, type FROM seats ORDER BY row ASC, column ASC").fetchall()
     res_rows = cursor.execute(
@@ -1374,6 +1468,9 @@ def get_flight_seats(flight_id: int, current_account_id: int = None):
             expires_at = active["expires_at"]
 
         code = f"{s['column']}{s['row']}"
+        s_type = (s["type"] or "economy").lower()
+        base_fare_dec = _tier_unit_price_dec(f_dict, s_type)
+        seat_fee_dec = _seat_selection_fee_dec(s["column"], int(s["row"]))
         result.append(
             {
                 "id": seat_id,
@@ -1381,8 +1478,11 @@ def get_flight_seats(flight_id: int, current_account_id: int = None):
                 "seatCode": code,
                 "column": s["column"],
                 "row": s["row"],
-                "type": (s["type"] or "economy").lower(),
+                "type": s_type,
+                "seatClass": _seat_class_label(s_type),
                 "category": _seat_category(s["column"], int(s["row"])),
+                "baseFare": float(base_fare_dec),
+                "seatSelectionFee": float(seat_fee_dec),
                 "status": seat_status,
                 "isHeldByMe": is_held_by_me,
                 "bookingReference": booking_ref,
@@ -1481,15 +1581,32 @@ def calculate_fare_breakdown(
     seat_upgrade_fee: float = 0.0,
     promo_code: str = None,
     seat_ids: list = None,
+    passenger_assignments: list = None,
+    seated_infants: int = None,
 ):
     conn = get_db()
     cursor = conn.cursor()
+
+    def _d(val) -> Decimal:
+        try:
+            return Decimal(str(val if val is not None else "0"))
+        except Exception:
+            return Decimal("0")
+
+    def _q(val: Decimal) -> Decimal:
+        return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    rules = Config.get_traveller_fare_rules()
+    adult_rate = _d(rules["adult"]["ratePct"])
+    child_rate = _d(rules["child"]["ratePct"])
+    seated_infant_rate = _d(rules["infant"]["seatedRatePct"])
+    lap_infant_rate = _d(rules["infant"]["lapRatePct"])
 
     adults = max(1, int(adults or 1))
     children = max(0, int(children or 0))
     infants = max(0, int(infants or 0))
     luggage_count = max(0, int(luggage_count or 0))
-    luggage_weight = max(0.0, float(luggage_weight or 0.0))
+    luggage_weight_dec = max(Decimal("0"), _d(luggage_weight))
     cabin_norm = (cabin_class or "Economy").strip()
 
     clean_seat_ids = []
@@ -1501,20 +1618,152 @@ def calculate_fare_breakdown(
             continue
     clean_seat_ids = sorted(set(clean_seat_ids))
 
+    # Preserve input order for per-seat / assignment matching if caller ordered seat_ids intentionally
+    ordered_seat_ids = []
+    seen_sid = set()
+    for sid in (seat_ids or []):
+        try:
+            if sid is not None and str(sid).strip():
+                ival = int(sid)
+                if ival not in seen_sid:
+                    seen_sid.add(ival)
+                    ordered_seat_ids.append(ival)
+        except (ValueError, TypeError):
+            continue
+
+    seat_row_by_id = {}
     selected_seat_rows = []
     if clean_seat_ids:
         ph = ",".join("?" for _ in clean_seat_ids)
-        selected_seat_rows = cursor.execute(
+        fetched_seats = cursor.execute(
             f"SELECT id, column, row, type FROM seats WHERE id IN ({ph}) ORDER BY id ASC",
             clean_seat_ids,
         ).fetchall()
+        seat_row_by_id = {int(s["id"]): s for s in fetched_seats}
+        selected_seat_rows = [seat_row_by_id[sid] for sid in ordered_seat_ids if sid in seat_row_by_id]
         if selected_seat_rows:
             tiers = sorted({(s["type"] or "economy").strip().lower() for s in selected_seat_rows})
             if len(tiers) == 1:
-                t0 = tiers[0]
-                cabin_norm = "First" if t0 == "first" else ("Business" if t0 == "business" else "Economy")
+                cabin_norm = _seat_class_label(tiers[0])
+                if cabin_norm == "First Class":
+                    cabin_norm = "First"
             else:
-                cabin_norm = "Mixed (" + " + ".join(t.capitalize() for t in tiers) + ")"
+                cabin_norm = "Mixed (" + " + ".join(_seat_class_label(t) for t in tiers) + ")"
+
+    # Normalize passenger assignments list cleanly
+    normalized_assignments = []
+    if passenger_assignments and isinstance(passenger_assignments, list):
+        a_seen, c_seen, i_seen = 0, 0, 0
+        for idx, p in enumerate(passenger_assignments, start=1):
+            if not isinstance(p, dict):
+                continue
+            raw_pt = str(p.get("type") or p.get("passengerType") or "adult").lower()
+            if "infant" in raw_pt:
+                ptype = "infant"
+                i_seen += 1
+                default_lbl = f"Infant {i_seen}"
+                age_rng = rules["infant"]["ageRange"]
+            elif "child" in raw_pt:
+                ptype = "child"
+                c_seen += 1
+                default_lbl = f"Child {c_seen}"
+                age_rng = rules["child"]["ageRange"]
+            else:
+                ptype = "adult"
+                a_seen += 1
+                default_lbl = f"Adult {a_seen}"
+                age_rng = rules["adult"]["ageRange"]
+
+            raw_sid = p.get("seatId")
+            try:
+                sid_val = int(raw_sid) if raw_sid is not None and str(raw_sid).strip() != "" else None
+            except (ValueError, TypeError):
+                sid_val = None
+            if sid_val is not None and sid_val not in seat_row_by_id:
+                sid_val = None
+
+            if ptype == "infant":
+                has_seat = bool(p.get("hasOwnSeat", p.get("hasSeat", sid_val is not None)))
+            else:
+                has_seat = True
+
+            normalized_assignments.append({
+                "passengerIndex": int(p.get("passengerIndex") or idx),
+                "passengerType": ptype,
+                "label": (p.get("label") or p.get("fullName") or default_lbl).strip(),
+                "ageRange": age_rng,
+                "hasOwnSeat": has_seat,
+                "seatId": sid_val if has_seat else None,
+            })
+
+        if normalized_assignments:
+            adults = max(1, sum(1 for x in normalized_assignments if x["passengerType"] == "adult"))
+            children = sum(1 for x in normalized_assignments if x["passengerType"] == "child")
+            infants = sum(1 for x in normalized_assignments if x["passengerType"] == "infant")
+    else:
+        n_sel = len(selected_seat_rows)
+        if seated_infants is not None:
+            seated_inf_cnt = min(infants, max(0, int(seated_infants)))
+        elif n_sel > (adults + children):
+            seated_inf_cnt = min(infants, n_sel - (adults + children))
+        else:
+            seated_inf_cnt = 0
+
+        seat_cursor = 0
+        for a_idx in range(1, adults + 1):
+            s_obj = selected_seat_rows[seat_cursor] if seat_cursor < n_sel else None
+            if s_obj:
+                seat_cursor += 1
+            normalized_assignments.append({
+                "passengerIndex": len(normalized_assignments) + 1,
+                "passengerType": "adult",
+                "label": f"Adult {a_idx}",
+                "ageRange": rules["adult"]["ageRange"],
+                "hasOwnSeat": True,
+                "seatId": int(s_obj["id"]) if s_obj else None,
+            })
+        for c_idx in range(1, children + 1):
+            s_obj = selected_seat_rows[seat_cursor] if seat_cursor < n_sel else None
+            if s_obj:
+                seat_cursor += 1
+            normalized_assignments.append({
+                "passengerIndex": len(normalized_assignments) + 1,
+                "passengerType": "child",
+                "label": f"Child {c_idx}",
+                "ageRange": rules["child"]["ageRange"],
+                "hasOwnSeat": True,
+                "seatId": int(s_obj["id"]) if s_obj else None,
+            })
+        for i_idx in range(1, infants + 1):
+            wants_seat = i_idx <= seated_inf_cnt
+            s_obj = selected_seat_rows[seat_cursor] if (wants_seat and seat_cursor < n_sel) else None
+            if wants_seat and s_obj:
+                seat_cursor += 1
+            normalized_assignments.append({
+                "passengerIndex": len(normalized_assignments) + 1,
+                "passengerType": "infant",
+                "label": f"Infant {i_idx}",
+                "ageRange": rules["infant"]["ageRange"],
+                "hasOwnSeat": wants_seat,
+                "seatId": int(s_obj["id"]) if s_obj else None,
+            })
+        # If extra seats were selected beyond explicit counts (incremental click flow)
+        while seat_cursor < n_sel:
+            extra_a_idx = sum(1 for x in normalized_assignments if x["passengerType"] == "adult") + 1
+            s_obj = selected_seat_rows[seat_cursor]
+            seat_cursor += 1
+            adults += 1
+            normalized_assignments.append({
+                "passengerIndex": len(normalized_assignments) + 1,
+                "passengerType": "adult",
+                "label": f"Adult {extra_a_idx}",
+                "ageRange": rules["adult"]["ageRange"],
+                "hasOwnSeat": True,
+                "seatId": int(s_obj["id"]),
+            })
+
+    seated_infants_count = sum(1 for x in normalized_assignments if x["passengerType"] == "infant" and x["hasOwnSeat"])
+    lap_infants_count = sum(1 for x in normalized_assignments if x["passengerType"] == "infant" and not x["hasOwnSeat"])
 
     clean_flight_ids = []
     for fid in flight_ids:
@@ -1527,14 +1776,50 @@ def calculate_fare_breakdown(
         clean_flight_ids = [1]
 
     flights_info = []
-    total_base_fare = 0.0
-    total_taxes = 0.0
-    total_airline_charges = 0.0
-    total_luggage_fee = 0.0
+    total_base_fare_dec = Decimal("0.00")
+    total_adult_dec = Decimal("0.00")
+    total_child_dec = Decimal("0.00")
+    total_infant_dec = Decimal("0.00")
+    total_taxes_dec = Decimal("0.00")
+    total_airline_charges_dec = Decimal("0.00")
+    total_luggage_fee_dec = Decimal("0.00")
+    total_seat_fee_dec = Decimal("0.00")
     primary_airline_id = None
-    seat_unit_totals = [0.0 for _ in selected_seat_rows]
 
-    for fid in clean_flight_ids:
+    pax_acc = {}
+    for pslot in normalized_assignments:
+        s_row = seat_row_by_id.get(pslot["seatId"]) if pslot["seatId"] else None
+        s_code = f"{s_row['column']}{s_row['row']}" if s_row else ("Lap (Shared Adult Seat)" if not pslot["hasOwnSeat"] else "Unassigned")
+        s_type = (s_row["type"] or "economy").lower() if s_row else (cabin_norm.lower() if not selected_seat_rows else "unassigned")
+        s_class = _seat_class_label(s_type) if (s_row or not selected_seat_rows) else "Unassigned"
+        s_cat = _seat_category(s_row["column"], int(s_row["row"])) if s_row else ("Lap" if not pslot["hasOwnSeat"] else "Unassigned")
+        if pslot["passengerType"] == "adult":
+            rate = adult_rate
+        elif pslot["passengerType"] == "child":
+            rate = child_rate
+        else:
+            rate = seated_infant_rate if pslot["hasOwnSeat"] else lap_infant_rate
+
+        pax_acc[pslot["passengerIndex"]] = {
+            "passengerIndex": pslot["passengerIndex"],
+            "label": pslot["label"],
+            "passengerType": pslot["passengerType"],
+            "ageRange": pslot["ageRange"],
+            "hasOwnSeat": pslot["hasOwnSeat"],
+            "seatId": pslot["seatId"],
+            "seatCode": s_code,
+            "seatClass": s_class,
+            "seatCategory": s_cat,
+            "baseFare": Decimal("0.00"),
+            "fareRatePct": int(rate),
+            "ticketFare": Decimal("0.00"),
+            "seatSelectionFee": Decimal("0.00"),
+            "finalFare": Decimal("0.00"),
+        }
+
+    seat_unit_totals = {sid: Decimal("0.00") for sid in seat_row_by_id}
+
+    for leg_idx, fid in enumerate(clean_flight_ids):
         f_row = cursor.execute(
             """
             SELECT f.*,
@@ -1559,99 +1844,119 @@ def calculate_fare_breakdown(
         is_domestic = (f_dict.get("depCountry") == "Bangladesh" and f_dict.get("arrCountry") == "Bangladesh")
         policy = get_baggage_policy(f_dict.get("id_airline"), is_domestic, cursor=cursor)
 
-        econ_price = float(f_dict.get("economy_price") or 3500.0)
-        bus_price = float(f_dict.get("business_price") or round(econ_price * 1.7))
-        first_p = float(f_dict.get("first_price") or round(econ_price * 2.4))
-
-        def _tier_unit_price(tier_name: str) -> float:
-            tn = (tier_name or "economy").strip().lower()
-            if tn.startswith("first"):
-                return first_p
-            if tn.startswith("bus"):
-                return bus_price
-            if tn.startswith("prem"):
-                return float(round(econ_price * 1.35))
-            return econ_price
-
-        if selected_seat_rows:
-            # Price strictly the seats selected so far, adding seat-by-seat in cabin order
-            n_sel = len(selected_seat_rows)
-            seated_adults = min(adults, n_sel)
-            seated_children = min(children, max(0, n_sel - seated_adults))
-            extra_adults = max(0, n_sel - seated_adults - seated_children)
-            adult_slots = seated_adults + extra_adults
-
-            flight_base_fare = 0.0
-            adult_sum = 0.0
-            for idx, s_row in enumerate(selected_seat_rows):
-                u_price = _tier_unit_price(s_row["type"])
-                if idx < adult_slots:
-                    seat_price = u_price
-                    adult_sum += seat_price
-                else:
-                    seat_price = float(round(u_price * 0.75))
-                flight_base_fare += seat_price
-                seat_unit_totals[idx] += seat_price
-
-            infant_unit = _tier_unit_price(selected_seat_rows[0]["type"])
-            flight_base_fare += infants * round(infant_unit * 0.10)
-            base_adult_price = round(adult_sum / max(1, adult_slots), 2)
-            pax_tax_units = n_sel
+        flight_base_dec = Decimal("0.00")
+        # Accompanying adult seat tier base fare for lap infants (first assigned adult seat, or cabin default)
+        first_adult_slot = next((x for x in normalized_assignments if x["passengerType"] == "adult" and x["seatId"] in seat_row_by_id), None)
+        if first_adult_slot:
+            lap_ref_tier = seat_row_by_id[first_adult_slot["seatId"]]["type"]
+            lap_ref_base_dec = _tier_unit_price_dec(f_dict, lap_ref_tier)
+            has_assigned_adult = True
+        elif selected_seat_rows:
+            lap_ref_base_dec = _tier_unit_price_dec(f_dict, selected_seat_rows[0]["type"])
+            has_assigned_adult = True
         else:
-            base_adult_price = _tier_unit_price(cabin_norm)
-            base_child_price = round(base_adult_price * 0.75)
-            base_infant_price = round(base_adult_price * 0.10)
-            flight_base_fare = (adults * base_adult_price) + (children * base_child_price) + (infants * base_infant_price)
-            pax_tax_units = adults + children
+            lap_ref_base_dec = _tier_unit_price_dec(f_dict, cabin_norm)
+            has_assigned_adult = (len(selected_seat_rows) == 0)
 
-        vat_tax = round(flight_base_fare * 0.15)
-        airport_tax = 500.0 * pax_tax_units
-        flight_taxes = vat_tax + airport_tax
-        flight_airline_charges = 300.0 * pax_tax_units
+        assigned_seat_count_leg = 0
+        adult_sum_dec = Decimal("0.00")
+        adult_count_leg = 0
 
-        extra_kg_fee = float(policy.get("extra_per_kg_fee") or 120.0)
-        extra_pc_fee = float(policy.get("extra_piece_fee") or 350.0)
-        flight_luggage_fee = (luggage_count * extra_pc_fee) + (luggage_weight * extra_kg_fee)
+        for pslot in normalized_assignments:
+            acc = pax_acc[pslot["passengerIndex"]]
+            if pslot["hasOwnSeat"]:
+                if selected_seat_rows:
+                    if not pslot["seatId"] or pslot["seatId"] not in seat_row_by_id:
+                        # CRITICAL: Never charge a passenger for an unassigned seat!
+                        continue
+                    s_row = seat_row_by_id[pslot["seatId"]]
+                    unit_base_dec = _tier_unit_price_dec(f_dict, s_row["type"])
+                    seat_fee_dec = _seat_selection_fee_dec(s_row["column"], int(s_row["row"])) if leg_idx == 0 else Decimal("0.00")
+                else:
+                    # Estimate mode without specific seat IDs (e.g. flight search estimate)
+                    unit_base_dec = _tier_unit_price_dec(f_dict, cabin_norm)
+                    seat_fee_dec = Decimal("0.00")
 
-        total_base_fare += flight_base_fare
-        total_taxes += flight_taxes
-        total_airline_charges += flight_airline_charges
-        total_luggage_fee += flight_luggage_fee
+                assigned_seat_count_leg += 1
+                ticket_dec = _q((unit_base_dec * _d(acc["fareRatePct"])) / Decimal("100"))
+                if pslot["seatId"] and pslot["seatId"] in seat_unit_totals:
+                    seat_unit_totals[pslot["seatId"]] += ticket_dec
+            else:
+                # Lap infant without separate seat -> lap infant rule only (never silently charged 50%)
+                if selected_seat_rows and not has_assigned_adult:
+                    continue
+                unit_base_dec = lap_ref_base_dec
+                seat_fee_dec = Decimal("0.00")
+                ticket_dec = _q((unit_base_dec * lap_infant_rate) / Decimal("100"))
+
+            acc["baseFare"] += unit_base_dec
+            acc["ticketFare"] += ticket_dec
+            acc["seatSelectionFee"] += seat_fee_dec
+            acc["finalFare"] += ticket_dec + seat_fee_dec
+
+            flight_base_dec += ticket_dec
+            total_seat_fee_dec += seat_fee_dec
+            if pslot["passengerType"] == "adult":
+                total_adult_dec += ticket_dec
+                adult_sum_dec += ticket_dec
+                adult_count_leg += 1
+            elif pslot["passengerType"] == "child":
+                total_child_dec += ticket_dec
+            else:
+                total_infant_dec += ticket_dec
+
+        pax_tax_units = assigned_seat_count_leg
+        vat_tax_dec = (flight_base_dec * _d(rules["vatRatePct"]) / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        airport_tax_dec = _d(rules["airportTaxPerSeatBDT"]) * Decimal(pax_tax_units)
+        flight_taxes_dec = vat_tax_dec + airport_tax_dec
+        flight_airline_charges_dec = _d(rules["airlineSurchargePerSeatBDT"]) * Decimal(pax_tax_units)
+
+        extra_kg_fee_dec = _d(policy.get("extra_per_kg_fee") or 120)
+        extra_pc_fee_dec = _d(policy.get("extra_piece_fee") or 350)
+        flight_luggage_fee_dec = _q((Decimal(luggage_count) * extra_pc_fee_dec) + (luggage_weight_dec * extra_kg_fee_dec))
+
+        total_base_fare_dec += flight_base_dec
+        total_taxes_dec += flight_taxes_dec
+        total_airline_charges_dec += flight_airline_charges_dec
+        total_luggage_fee_dec += flight_luggage_fee_dec
 
         f_dict["baggagePolicy"] = policy
-        f_dict["calculatedUnitPrice"] = base_adult_price
-        f_dict["flightBaseFare"] = flight_base_fare
-        f_dict["flightTaxes"] = flight_taxes
+        f_dict["cabinUnitPrices"] = {
+            "economy": float(_tier_unit_price_dec(f_dict, "economy")),
+            "premium_economy": float(_tier_unit_price_dec(f_dict, "premium_economy")),
+            "business": float(_tier_unit_price_dec(f_dict, "business")),
+            "first": float(_tier_unit_price_dec(f_dict, "first")),
+        }
+        f_dict["calculatedUnitPrice"] = float(_q(adult_sum_dec / Decimal(max(1, adult_count_leg)))) if adult_count_leg else float(_tier_unit_price_dec(f_dict, cabin_norm))
+        f_dict["flightBaseFare"] = float(flight_base_dec)
+        f_dict["flightTaxes"] = float(flight_taxes_dec)
         flights_info.append(f_dict)
 
     fee_pol = cursor.execute(
         "SELECT * FROM fee_policies WHERE is_active = 1 ORDER BY id DESC LIMIT 1"
     ).fetchone()
     pol_version = fee_pol["version"] if fee_pol else "FLY-POL-V1"
-    booking_service_fee = round((int(fee_pol["booking_service_fee_minor"] or 0) / 100.0), 2) if fee_pol else 0.0
-    cancel_service_fee = round((int(fee_pol["cancellation_service_fee_minor"] or 0) / 100.0), 2) if fee_pol else 350.0
+    booking_service_fee_dec = _q(Decimal(int(fee_pol["booking_service_fee_minor"] or 0)) / Decimal("100")) if fee_pol else Decimal("0.00")
+    cancel_service_fee_dec = _q(Decimal(int(fee_pol["cancellation_service_fee_minor"] or 0)) / Decimal("100")) if fee_pol else Decimal("350.00")
 
-    insurance_fee = 450.0 * (adults + children) if insurance else 0.0
-    meal_total = max(0.0, float(meal_fee or 0.0))
-    if float(seat_upgrade_fee or 0.0) > 0:
-        seat_fee_total = float(seat_upgrade_fee)
-    elif selected_seat_rows:
-        seat_fee_total = float(
-            sum(800.0 for s in selected_seat_rows if _seat_category(s["column"], int(s["row"])) in ("Exit Row", "Extra Legroom"))
-        )
+    insurance_fee_dec = Decimal("450.00") * Decimal(adults + children) if insurance else Decimal("0.00")
+    meal_total_dec = max(Decimal("0.00"), _d(meal_fee))
+    # Strict anti-tampering: derive seat fee from DB seats whenever seats are supplied
+    if selected_seat_rows:
+        seat_fee_total_dec = total_seat_fee_dec
     else:
-        seat_fee_total = 0.0
-    extras_total = total_luggage_fee + insurance_fee + meal_total + seat_fee_total
+        seat_fee_total_dec = max(Decimal("0.00"), _d(seat_upgrade_fee))
 
-    subtotal = total_base_fare + total_taxes + total_airline_charges + extras_total + booking_service_fee
+    extras_total_dec = total_luggage_fee_dec + insurance_fee_dec + meal_total_dec + seat_fee_total_dec
+    subtotal_dec = total_base_fare_dec + total_taxes_dec + total_airline_charges_dec + extras_total_dec + booking_service_fee_dec
 
-    discount = 0.0
+    discount_dec = Decimal("0.00")
     promo_info = None
     if promo_code:
-        ok, pmsg, disc_val, pdata = validate_promo_code(promo_code, total_base_fare, primary_airline_id, cursor=cursor)
+        ok, pmsg, disc_val, pdata = validate_promo_code(promo_code, float(total_base_fare_dec), primary_airline_id, cursor=cursor)
         if ok:
-            discount = disc_val
-            promo_info = {"valid": True, "code": promo_code.strip().upper(), "message": pmsg, "discount": discount}
+            discount_dec = _d(disc_val)
+            promo_info = {"valid": True, "code": promo_code.strip().upper(), "message": pmsg, "discount": float(discount_dec)}
         else:
             promo_info = {"valid": False, "code": promo_code.strip().upper(), "message": pmsg, "discount": 0.0}
 
@@ -1662,42 +1967,74 @@ def calculate_fare_breakdown(
             "id": s["id"],
             "code": f"{s['column']}{s['row']}",
             "type": (s["type"] or "economy").lower(),
+            "seatClass": _seat_class_label(s["type"]),
             "category": _seat_category(s["column"], int(s["row"])),
-            "unitPrice": round(seat_unit_totals[idx], 2) if idx < len(seat_unit_totals) else 0.0,
-            "seatFee": 800.0 if _seat_category(s["column"], int(s["row"])) in ("Exit Row", "Extra Legroom") else 0.0,
+            "baseFare": float(_tier_unit_price_dec(flights_info[0], s["type"])) if flights_info else 0.0,
+            "unitPrice": float(_q(seat_unit_totals.get(int(s["id"]), Decimal("0.00")))),
+            "seatFee": float(_seat_selection_fee_dec(s["column"], int(s["row"]))),
         }
-        for idx, s in enumerate(selected_seat_rows)
+        for s in selected_seat_rows
     ]
 
-    total_payable = max(0, round(subtotal - discount))
+    passenger_fares_out = [
+        {
+            "passengerIndex": v["passengerIndex"],
+            "label": v["label"],
+            "passengerType": v["passengerType"],
+            "ageRange": v["ageRange"],
+            "hasOwnSeat": v["hasOwnSeat"],
+            "seatId": v["seatId"],
+            "seatCode": v["seatCode"],
+            "seatClass": v["seatClass"],
+            "seatCategory": v["seatCategory"],
+            "baseFare": float(_q(v["baseFare"])),
+            "fareRatePct": v["fareRatePct"],
+            "ticketFare": float(_q(v["ticketFare"])),
+            "seatSelectionFee": float(_q(v["seatSelectionFee"])),
+            "finalFare": float(_q(v["finalFare"])),
+        }
+        for k, v in sorted(pax_acc.items(), key=lambda kv: kv[0])
+    ]
+
+    total_payable_dec = max(Decimal("0"), (subtotal_dec - discount_dec).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     return {
         "currency": "BDT",
         "currencySymbol": "৳",
         "cabinClass": cabin_norm,
         "selectedSeats": seat_details,
+        "passengerFares": passenger_fares_out,
+        "fareRules": rules,
         "adults": adults,
         "children": children,
         "infants": infants,
+        "seatedInfants": seated_infants_count,
+        "lapInfants": lap_infants_count,
         "totalPassengers": adults + children + infants,
-        "baseFare": total_base_fare,
-        "taxes": total_taxes,
-        "airlineCharges": total_airline_charges,
-        "serviceCharges": booking_service_fee,
-        "luggageFee": total_luggage_fee,
-        "mealFee": meal_total,
-        "insuranceFee": insurance_fee,
-        "seatUpgradeFee": seat_fee_total,
-        "extrasTotal": extras_total,
-        "discounts": discount,
-        "discount": discount,
+        "adultTotal": float(_q(total_adult_dec)),
+        "childTotal": float(_q(total_child_dec)),
+        "infantTotal": float(_q(total_infant_dec)),
+        "baseFare": float(_q(total_base_fare_dec)),
+        "taxes": float(_q(total_taxes_dec)),
+        "airlineCharges": float(_q(total_airline_charges_dec)),
+        "serviceCharges": float(_q(booking_service_fee_dec)),
+        "taxesAndCharges": float(_q(total_taxes_dec + total_airline_charges_dec + booking_service_fee_dec)),
+        "luggageFee": float(_q(total_luggage_fee_dec)),
+        "mealFee": float(_q(meal_total_dec)),
+        "insuranceFee": float(_q(insurance_fee_dec)),
+        "seatUpgradeFee": float(_q(seat_fee_total_dec)),
+        "seatSelectionFees": float(_q(seat_fee_total_dec)),
+        "extrasTotal": float(_q(extras_total_dec)),
+        "discounts": float(_q(discount_dec)),
+        "discount": float(_q(discount_dec)),
         "promo": promo_info,
+        "cabinUnitPrices": flights_info[0]["cabinUnitPrices"] if flights_info else {},
         "feePolicy": {
             "version": pol_version,
-            "bookingServiceFeeBDT": booking_service_fee,
-            "cancellationServiceFeeBDT": cancel_service_fee,
+            "bookingServiceFeeBDT": float(_q(booking_service_fee_dec)),
+            "cancellationServiceFeeBDT": float(_q(cancel_service_fee_dec)),
             "waiverNotice": fee_pol["legal_notes"] if fee_pol else "Cancellation service fee waived on airline-initiated cancellations.",
         },
-        "totalPayable": total_payable,
+        "totalPayable": float(total_payable_dec),
         "flights": flights_info,
     }
 
@@ -1831,28 +2168,80 @@ def hold_seats_atomic(
                 cursor.execute("COMMIT;")
                 return False, r_err, "SEAT_UNAVAILABLE", None
 
-        # 3. Compute authoritative fare server-side
-        adults_count, children_count, infants_count = 0, 0, 0
+        # 3. Compute authoritative fare server-side (validating passenger types, DOB/ages & seat assignments)
+        adults_count, children_count, infants_count, seated_infants_count = 0, 0, 0, 0
+        normalized_pax_data = []
         if passenger_data and isinstance(passenger_data, list):
-            for p in passenger_data:
-                pt = str(p.get("type") or p.get("passengerType") or "adult").lower()
-                if "infant" in pt:
+            for idx, p in enumerate(passenger_data, start=1):
+                if not isinstance(p, dict):
+                    continue
+                pt_raw = str(p.get("type") or p.get("passengerType") or "adult").lower()
+                if "infant" in pt_raw:
+                    pt = "infant"
                     infants_count += 1
-                elif "child" in pt:
+                    has_own = bool(p.get("hasOwnSeat", p.get("hasSeat", p.get("seatId") is not None)))
+                    if has_own:
+                        seated_infants_count += 1
+                elif "child" in pt_raw:
+                    pt = "child"
                     children_count += 1
-                else:
+                    has_own = True
+                elif "adult" in pt_raw:
+                    pt = "adult"
                     adults_count += 1
+                    has_own = True
+                else:
+                    cursor.execute("ROLLBACK;")
+                    return False, f"Passenger {idx}: invalid category '{pt_raw}'.", "INVALID_PASSENGER_AGE", None
+
+                dob_val = p.get("dob") or p.get("dateOfBirth")
+                age_val = p.get("age")
+                ok_age, err_age, computed_age = validate_passenger_category_and_age(pt, dob_val, age_val, dep_date_part)
+                if not ok_age:
+                    cursor.execute("ROLLBACK;")
+                    return False, f"Passenger {idx}: {err_age}", "INVALID_PASSENGER_AGE", None
+
+                entry = dict(p)
+                entry["type"] = pt
+                entry["hasOwnSeat"] = has_own
+                if computed_age is not None:
+                    entry["computedAge"] = computed_age
+                normalized_pax_data.append(entry)
+
         if adults_count == 0:
+            if normalized_pax_data:
+                cursor.execute("ROLLBACK;")
+                return False, "At least 1 accompanying Adult (12+ years) is required per booking.", "INVALID_PASSENGERS", None
             adults_count = max(1, len(sorted_seats))
-        if infants_count > adults_count:
+
+        if not Config.ALLOW_INFANTS_EXCEED_ADULTS and infants_count > adults_count:
             cursor.execute("ROLLBACK;")
             return False, "Each infant must be accompanied by an adult passenger.", "INVALID_PASSENGERS", None
+
+        needed_seats = adults_count + children_count + seated_infants_count
+        if normalized_pax_data and len(sorted_seats) != needed_seats:
+            cursor.execute("ROLLBACK;")
+            return (
+                False,
+                f"Selected seats ({len(sorted_seats)}) must match seated passengers ({needed_seats}: Adults + Children + Seated Infants).",
+                "SEAT_PAX_MISMATCH",
+                None,
+            )
 
         all_fids = [int(flight_id)]
         if return_flight_id:
             all_fids.append(int(return_flight_id))
 
-        # Compute authoritative fare from actual selected seat tiers & extras
+        # Preserve caller's seat order for assignment if provided, while keeping sorted_seats for lock safety
+        ordered_seat_input = []
+        seen_s = set()
+        for sid in seat_ids:
+            ival = int(sid)
+            if ival not in seen_s:
+                seen_s.add(ival)
+                ordered_seat_input.append(ival)
+
+        has_explicit_seat_ids = any(p.get("seatId") is not None for p in normalized_pax_data)
         fare_breakdown = calculate_fare_breakdown(
             flight_ids=all_fids,
             cabin_class=cabin_class,
@@ -1863,10 +2252,44 @@ def hold_seats_atomic(
             luggage_weight=weight,
             meal_fee=meal_fee,
             insurance=insurance,
-            seat_upgrade_fee=seat_upgrade_fee,
             promo_code=promo_code,
-            seat_ids=sorted_seats,
+            seat_ids=ordered_seat_input or sorted_seats,
+            passenger_assignments=normalized_pax_data if has_explicit_seat_ids else None,
+            seated_infants=seated_infants_count if normalized_pax_data else None,
         )
+        # Synchronize enriched fare breakdown back onto normalized passenger list
+        pf_list = fare_breakdown.get("passengerFares") or []
+        if not normalized_pax_data:
+            normalized_pax_data = [
+                {
+                    "type": pf["passengerType"],
+                    "passengerIndex": pf["passengerIndex"],
+                    "label": pf["label"],
+                    "hasOwnSeat": pf["hasOwnSeat"],
+                    "seatId": pf["seatId"],
+                    "seatCode": pf["seatCode"],
+                    "seatClass": pf["seatClass"],
+                    "baseFare": pf["baseFare"],
+                    "fareRatePct": pf["fareRatePct"],
+                    "ticketFare": pf["ticketFare"],
+                    "seatSelectionFee": pf["seatSelectionFee"],
+                    "finalFare": pf["finalFare"],
+                }
+                for pf in pf_list
+            ]
+        else:
+            for idx, entry in enumerate(normalized_pax_data):
+                if idx < len(pf_list):
+                    pf = pf_list[idx]
+                    entry["seatId"] = pf["seatId"]
+                    entry["seatCode"] = pf["seatCode"]
+                    entry["seatClass"] = pf["seatClass"]
+                    entry["baseFare"] = pf["baseFare"]
+                    entry["fareRatePct"] = pf["fareRatePct"]
+                    entry["ticketFare"] = pf["ticketFare"]
+                    entry["seatSelectionFee"] = pf["seatSelectionFee"]
+                    entry["finalFare"] = pf["finalFare"]
+
         total_fare = float(fare_breakdown["totalPayable"])
         discount_amt = float(fare_breakdown["discount"] or 0.0)
         resolved_cabin = fare_breakdown.get("cabinClass") or cabin_class
@@ -1914,7 +2337,7 @@ def hold_seats_atomic(
                 weight,
                 created_str,
                 expires_str,
-                json.dumps(passenger_data) if passenger_data else None,
+                json.dumps(normalized_pax_data) if normalized_pax_data else None,
                 return_flight_id,
                 json.dumps(multi_leg_data) if multi_leg_data else None,
                 json.dumps(fare_breakdown),
@@ -2097,6 +2520,13 @@ def _to_minor_units(amount_val) -> int:
 
 def _extract_passengers_for_booking(booking_row, seat_codes: list) -> list:
     pax_entries = []
+    fb_pax = []
+    if booking_row["fare_breakdown"]:
+        try:
+            fb_pax = json.loads(booking_row["fare_breakdown"]).get("passengerFares") or []
+        except Exception:
+            fb_pax = []
+
     if booking_row["passenger_data"]:
         try:
             raw_list = json.loads(booking_row["passenger_data"])
@@ -2104,10 +2534,12 @@ def _extract_passengers_for_booking(booking_row, seat_codes: list) -> list:
             for idx, p in enumerate(raw_list, start=1):
                 nm = p.get("fullName") or f"{p.get('title', '')} {p.get('firstName', '')} {p.get('lastName', '')}".strip()
                 ptype = str(p.get("type") or p.get("passengerType") or "adult").lower()
-                assigned = p.get("seatCode") or ""
-                if not assigned:
-                    if "infant" in ptype:
-                        assigned = "Infant Lap"
+                has_seat = bool(p.get("hasOwnSeat", p.get("hasSeat", "infant" not in ptype or p.get("seatId") is not None)))
+                fb_item = fb_pax[idx - 1] if (idx - 1) < len(fb_pax) else {}
+                assigned = p.get("seatCode") or fb_item.get("seatCode") or ""
+                if not assigned or assigned == "Unassigned":
+                    if "infant" in ptype and not has_seat:
+                        assigned = "Lap (Shared Adult Seat)"
                     elif seat_idx < len(seat_codes):
                         assigned = seat_codes[seat_idx]
                         seat_idx += 1
@@ -2115,9 +2547,11 @@ def _extract_passengers_for_booking(booking_row, seat_codes: list) -> list:
                         assigned = seat_codes[0] if seat_codes else "Assigned"
                 pax_entries.append({
                     "passenger_index": idx,
-                    "name": nm or f"Passenger {idx}",
+                    "name": nm or fb_item.get("label") or f"Passenger {idx}",
                     "seat_code": assigned,
+                    "cabin_class": p.get("seatClass") or fb_item.get("seatClass") or booking_row["cabin_class"] or "Economy",
                     "type": ptype,
+                    "has_own_seat": has_seat,
                 })
         except Exception:
             pax_entries = []
@@ -2125,9 +2559,23 @@ def _extract_passengers_for_booking(booking_row, seat_codes: list) -> list:
         # Fallback: 1 ticket per occupied seat or single primary passenger
         if seat_codes and len(seat_codes) > 1:
             for idx, sc in enumerate(seat_codes, start=1):
-                pax_entries.append({"passenger_index": idx, "name": f"Passenger {idx}", "seat_code": sc, "type": "adult"})
+                fb_item = fb_pax[idx - 1] if (idx - 1) < len(fb_pax) else {}
+                pax_entries.append({
+                    "passenger_index": idx,
+                    "name": fb_item.get("label") or f"Passenger {idx}",
+                    "seat_code": sc,
+                    "cabin_class": fb_item.get("seatClass") or booking_row["cabin_class"] or "Economy",
+                    "type": fb_item.get("passengerType") or "adult",
+                })
         else:
-            pax_entries.append({"passenger_index": 1, "name": "Passenger", "seat_code": ", ".join(seat_codes) or "Assigned", "type": "adult"})
+            fb_item = fb_pax[0] if fb_pax else {}
+            pax_entries.append({
+                "passenger_index": 1,
+                "name": fb_item.get("label") or "Passenger",
+                "seat_code": ", ".join(seat_codes) or "Assigned",
+                "cabin_class": fb_item.get("seatClass") or booking_row["cabin_class"] or "Economy",
+                "type": fb_item.get("passengerType") or "adult",
+            })
     return pax_entries
 
 
@@ -2201,7 +2649,7 @@ def _issue_tickets_and_qr_in_tx(cursor, booking, pnr_code: str, seat_codes: list
                 pax["name"],
                 pax["passenger_index"],
                 pax["seat_code"],
-                booking["cabin_class"] or "Economy",
+                pax.get("cabin_class") or booking["cabin_class"] or "Economy",
                 baggage_str,
                 placeholder_digest,
                 issuance_state,
@@ -2235,7 +2683,7 @@ def _issue_tickets_and_qr_in_tx(cursor, booking, pnr_code: str, seat_codes: list
                     leg["dep_datetime"],
                     leg["arr_datetime"],
                     pax["seat_code"] if seg_idx == 1 else "Assigned",
-                    booking["cabin_class"] or "Economy",
+                    pax.get("cabin_class") or booking["cabin_class"] or "Economy",
                 ),
             )
         if issue_qr:
@@ -2351,6 +2799,7 @@ def confirm_payment_atomic(
     issuance_scenario: str = "ISSUED_IMMEDIATELY",
     ip_address: str = None,
     otp_code: str = None,
+    accept_price_change: bool = False,
 ):
     """
     Idempotently processes payment scenarios:
@@ -2496,7 +2945,83 @@ def confirm_payment_atomic(
             cursor.execute("COMMIT;")
             return False, "Simulated payment gateway timed out. Seats released back to inventory.", "PAYMENT_TIMEOUT", None
 
-        # 6. SIMULATE_SUCCESS -> Verify Email OTP, then capture payment + PNR + ledger + issue tickets/QR
+        # 6. Verify seats remain held and revalidate authoritative DB fare before OTP & payment capture
+        held_seats = cursor.execute(
+            """
+            SELECT r.id_seat, r.status, s.column, s.row, s.type
+            FROM reservations r
+            JOIN seats s ON r.id_seat = s.id
+            WHERE r.booking_reference = ? AND r.id_flight = ?
+            ORDER BY r.id ASC
+            """,
+            (booking_ref, booking["id_flight"]),
+        ).fetchall()
+        if not held_seats or any(hs["status"] not in ("PENDING_PAYMENT", "HELD", "LOCKED") for hs in held_seats):
+            cursor.execute("ROLLBACK;")
+            return False, "One or more reserved seats became unavailable prior to payment.", "SEAT_UNAVAILABLE", None
+
+        # Recompute live fare against current DB flight pricing & locked seats
+        ex_data = {}
+        if booking["extras_data"]:
+            try:
+                ex_data = json.loads(booking["extras_data"]) or {}
+            except Exception:
+                ex_data = {}
+        stored_pax = []
+        if booking["passenger_data"]:
+            try:
+                stored_pax = json.loads(booking["passenger_data"]) or []
+            except Exception:
+                stored_pax = []
+        all_fids = [int(booking["id_flight"])]
+        if booking["return_flight_id"]:
+            all_fids.append(int(booking["return_flight_id"]))
+        a_cnt = sum(1 for p in stored_pax if "adult" in str(p.get("type") or "adult").lower()) or max(1, len(held_seats))
+        c_cnt = sum(1 for p in stored_pax if "child" in str(p.get("type") or "").lower())
+        i_cnt = sum(1 for p in stored_pax if "infant" in str(p.get("type") or "").lower())
+        si_cnt = sum(1 for p in stored_pax if "infant" in str(p.get("type") or "").lower() and bool(p.get("hasOwnSeat", p.get("hasSeat", p.get("seatId") is not None))))
+        has_exp_sids = any(p.get("seatId") is not None for p in stored_pax)
+
+        recalc_fb = calculate_fare_breakdown(
+            flight_ids=all_fids,
+            cabin_class=booking["cabin_class"] or "Economy",
+            adults=a_cnt,
+            children=c_cnt,
+            infants=i_cnt,
+            luggage_count=int(booking["nbr_luggages"] or 0),
+            luggage_weight=float(booking["weight"] or 0.0),
+            meal_fee=float(ex_data.get("mealFee") or 0.0),
+            insurance=bool(ex_data.get("insurance", False)),
+            promo_code=booking["promo_code"],
+            seat_ids=[hs["id_seat"] for hs in held_seats],
+            passenger_assignments=stored_pax if has_exp_sids else None,
+            seated_infants=si_cnt if stored_pax else None,
+        )
+        recalc_total = float(recalc_fb["totalPayable"])
+        locked_total = float(booking["total_amount"] or 0.0)
+        booking_fb_json = booking["fare_breakdown"]
+        charge_total = locked_total
+        if abs(recalc_total - locked_total) > 2.0:
+            if not accept_price_change:
+                cursor.execute("ROLLBACK;")
+                return (
+                    False,
+                    f"Flight fare updated from ৳{int(locked_total):,} to ৳{int(recalc_total):,} prior to payment. Please review and confirm.",
+                    "FARE_CHANGED",
+                    {
+                        "previousAmount": locked_total,
+                        "updatedAmount": recalc_total,
+                        "fareBreakdown": recalc_fb,
+                    },
+                )
+            charge_total = recalc_total
+            booking_fb_json = json.dumps(recalc_fb)
+            cursor.execute(
+                "UPDATE bookings SET total_amount = ?, fare_breakdown = ? WHERE booking_reference = ?",
+                (charge_total, booking_fb_json, booking_ref),
+            )
+
+        # Verify Email OTP, then capture payment + PNR + ledger + issue tickets/QR
         from fly.services import otp_service
         otp_ok, otp_err, otp_code_err, commit_counter = otp_service.verify_and_consume_otp_in_tx(
             cursor, booking_ref, otp_code, account_id, ip_address=ip_address
@@ -2541,7 +3066,7 @@ def confirm_payment_atomic(
             INSERT INTO payments (booking_reference, id_account, idempotency_key, amount, currency, payment_method, scenario, status, transaction_ref, created_at)
             VALUES (?, ?, ?, ?, 'BDT', ?, ?, 'CAPTURED', ?, ?)
             """,
-            (booking_ref, account_id, idem_key, booking["total_amount"], payment_method, scen, txn_ref, now_iso),
+            (booking_ref, account_id, idem_key, charge_total, payment_method, scen, txn_ref, now_iso),
         )
 
         # Immutable Ledger Credit Entry (exact integer minor units / paisa)
@@ -2556,7 +3081,7 @@ def confirm_payment_atomic(
             (
                 f"LED-PAY-{secrets.token_hex(4).upper()}",
                 booking_ref,
-                _to_minor_units(booking["total_amount"]),
+                _to_minor_units(charge_total),
                 txn_ref,
                 f"Captured payment via {payment_method} for PNR {pnr_code}",
                 account_id,
@@ -2602,6 +3127,21 @@ def confirm_payment_atomic(
         cursor.execute("COMMIT;")
 
         ticket = get_ticket_data(booking_ref)
+        if not defer_issue and ticket and ticket.get("contactEmail"):
+            try:
+                otp_service.send_booking_confirmation_email(
+                    recipient_email=ticket["contactEmail"],
+                    customer_name=ticket.get("passengerName") or "Passenger",
+                    booking_ref=booking_ref,
+                    pnr_code=pnr_code,
+                    route_text=f"{ticket.get('depCity')} ({ticket.get('depIATA')}) -> {ticket.get('arrCity')} ({ticket.get('arrIATA')})",
+                    dep_datetime=ticket.get("depDateTime") or "",
+                    fare_breakdown=ticket.get("fareBreakdown") or {},
+                    total_amount=charge_total,
+                    ticket_numbers=issued_nums,
+                )
+            except Exception:
+                pass
         msg = "Payment confirmed and e-ticket issued." if not defer_issue else "Payment captured; booking is awaiting airline ticket issuance (QR withheld until issued)."
         return True, msg, None, {
             "bookingReference": booking_ref,

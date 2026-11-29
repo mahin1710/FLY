@@ -469,12 +469,18 @@ def api_flight_detail(flight_id):
     return jsonify(enrich_flight_record(dict(row), user["id"] if user else None))
 
 
+@catalog_bp.route("/api/flights/fare-rules", methods=["GET"])
+def api_fare_rules():
+    """Exposes authoritative backend traveller & seat pricing rules so UI never hardcodes rates."""
+    return jsonify(Config.get_traveller_fare_rules())
+
+
 @catalog_bp.route("/api/flights/<int:flight_id>/seats", methods=["GET"])
 def api_flight_seats(flight_id):
     user = get_current_user()
     account_id = user["id"] if user else None
     seats = database.get_flight_seats(flight_id, account_id)
-    return jsonify({"flightId": flight_id, "seats": seats})
+    return jsonify({"flightId": flight_id, "seats": seats, "fareRules": Config.get_traveller_fare_rules()})
 
 
 @catalog_bp.route("/api/flights/<int:flight_id>/seats/stream", methods=["GET"])
@@ -510,6 +516,8 @@ def api_fare_breakdown():
             promo_code = data.get("promoCode")
             raw_sids = data.get("seatIds") or []
             seat_ids = [int(s["id"] if isinstance(s, dict) else s) for s in raw_sids if s is not None]
+            pax_assignments = data.get("passengerAssignments") or data.get("passengers")
+            seated_infants = data.get("seatedInfants")
         else:
             f_str = request.args.get("flightIds") or request.args.get("flightId") or "1"
             flight_ids = [int(x.strip()) for x in f_str.split(",") if x.strip().isdigit()]
@@ -525,10 +533,12 @@ def api_fare_breakdown():
             promo_code = request.args.get("promoCode")
             sid_str = request.args.get("seatIds") or ""
             seat_ids = [int(x.strip()) for x in sid_str.split(",") if x.strip().isdigit()]
+            pax_assignments = None
+            seated_infants = int(request.args.get("seatedInfants")) if request.args.get("seatedInfants") is not None else None
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid numeric parameter for fare calculation."}), 400
 
-    if infants > adults:
+    if not Config.ALLOW_INFANTS_EXCEED_ADULTS and infants > adults:
         return jsonify({"error": "Each infant must be accompanied by an adult passenger."}), 400
 
     breakdown = database.calculate_fare_breakdown(
@@ -544,6 +554,8 @@ def api_fare_breakdown():
         seat_upgrade_fee=seat_upgrade_fee,
         promo_code=promo_code,
         seat_ids=seat_ids,
+        passenger_assignments=pax_assignments,
+        seated_infants=seated_infants,
     )
     return jsonify(breakdown)
 
