@@ -434,13 +434,6 @@ def _deliver_log_row(log_row: dict, runtime_payload_overrides: Optional[dict] = 
         payload["has_qr_cid"] = has_qr_cid
         payload["qr_cid"] = "fly_ticket_qr"
         has_pdf = any(a.mime_type == "application/pdf" for a in attachments)
-    elif email_type == EMAIL_TYPE_PAYMENT_OTP:
-        lines.extend([
-            f"Your FLY payment verification OTP is: {ctx.get('otp_code')}",
-            f"Booking Reference: {ctx.get('booking_reference')} | Amount: {ctx.get('amount_formatted')}",
-            f"Valid for {ctx.get('ttl_minutes')} minutes (expires {ctx.get('expires_at_local')}).",
-            "Do not share this code with anyone.",
-        ])
     else:
         has_pdf = False
         has_qr_cid = False
@@ -496,14 +489,7 @@ def _deliver_log_row(log_row: dict, runtime_payload_overrides: Optional[dict] = 
                     log_id,
                 ),
             )
-        elif email_type == EMAIL_TYPE_PAYMENT_OTP:
-        lines.extend([
-            f"Your FLY payment verification OTP is: {ctx.get('otp_code')}",
-            f"Booking Reference: {ctx.get('booking_reference')} | Amount: {ctx.get('amount_formatted')}",
-            f"Valid for {ctx.get('ttl_minutes')} minutes (expires {ctx.get('expires_at_local')}).",
-            "Do not share this code with anyone.",
-        ])
-    else:
+        else:
             err_msg = render_err or (result.error_message if result else "Unknown email delivery failure")
             conn.execute(
                 """
