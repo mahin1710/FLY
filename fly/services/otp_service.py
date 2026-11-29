@@ -34,13 +34,22 @@ def _resolve_otp_email_config() -> EmailConfig:
     password = cfg.smtp_password
     from_email = cfg.smtp_from_email
 
-    # Respect runtime Config overrides if explicitly patched
+    # Load from environment first, then honor any runtime patches applied directly to Config
     if not os.environ.get("SMTP_HOST") and getattr(Config, "SMTP_HOST", ""):
         host = Config.SMTP_HOST
-    if not os.environ.get("SMTP_PORT") and getattr(Config, "SMTP_PORT", None):
+    elif getattr(Config, "SMTP_HOST", "") and os.environ.get("SMTP_HOST") and Config.SMTP_HOST != os.environ.get("SMTP_HOST"):
+        host = Config.SMTP_HOST
+
+    if getattr(Config, "SMTP_PORT", None) and str(Config.SMTP_PORT) != str(os.environ.get("SMTP_PORT", Config.SMTP_PORT)):
         port = int(Config.SMTP_PORT)
-    if not os.environ.get("SMTP_ENCRYPTION"):
+    elif not os.environ.get("SMTP_PORT") and getattr(Config, "SMTP_PORT", None):
+        port = int(Config.SMTP_PORT)
+
+    if not getattr(Config, "SMTP_USE_TLS", True) and os.environ.get("SMTP_ENCRYPTION", "STARTTLS").upper() == "STARTTLS":
+        encryption = "NONE"
+    elif not os.environ.get("SMTP_ENCRYPTION"):
         encryption = "STARTTLS" if getattr(Config, "SMTP_USE_TLS", True) else "NONE"
+
     if getattr(Config, "SMTP_USER", "") and not username:
         username = Config.SMTP_USER
     if getattr(Config, "SMTP_PASSWORD", "") and not password:
@@ -71,12 +80,17 @@ def _record_otp_email_log(
     booking_reference: str = None,
     user_id: int = None,
     safe_details: dict = None,
+    cursor=None,
 ):
     """Records OTP dispatch in `email_logs` cleanly without ever storing raw OTP codes."""
     now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    conn = database.get_db()
+    own_conn = None
+    target_cur = cursor
+    if target_cur is None:
+        own_conn = database.get_db()
+        target_cur = own_conn.cursor()
     try:
-        conn.execute(
+        target_cur.execute(
             """
             INSERT INTO email_logs (
                 user_id, booking_reference, recipient_email, email_type, event_key,
@@ -101,11 +115,13 @@ def _record_otp_email_log(
                 now_iso if status == "SENT" else None,
             ),
         )
-        conn.commit()
+        if own_conn is not None:
+            own_conn.commit()
     except Exception:
         pass
     finally:
-        conn.close()
+        if own_conn is not None:
+            own_conn.close()
 
 
 def _send_via_brevo_and_log(
@@ -119,6 +135,7 @@ def _send_via_brevo_and_log(
     booking_reference: str = None,
     user_id: int = None,
     safe_details: dict = None,
+    cursor=None,
 ):
     from fly.services.brevo_smtp_service import send_via_brevo_smtp
 
@@ -142,6 +159,7 @@ def _send_via_brevo_and_log(
         booking_reference=booking_reference,
         user_id=user_id,
         safe_details=safe_details,
+        cursor=cursor,
     )
     return res
 
@@ -376,6 +394,7 @@ def _send_smtp_email(
     ttl_minutes: int,
     exp_local: str = "",
     user_id: int = None,
+    cursor=None,
 ) -> tuple:
     """Dispatches branded HTML + plain-text payment OTP email via Brevo SMTP and records to `email_logs`."""
     from fly.services import email_service
@@ -411,8 +430,8 @@ def _send_smtp_email(
             "ttl_minutes": ttl_minutes,
             "otp_code": "[REDACTED]",
         },
+        cursor=cursor,
     )
-    # Note: the live email subject sent to recipient still includes raw_otp? Let's pass subject directly!
     return res.success, res.error_message
 
 
@@ -501,6 +520,7 @@ def send_payment_otp(booking_ref: str, user: dict, recipient_email: str = None, 
                 otp_ttl,
                 exp_local=exp_local,
                 user_id=user["id"],
+                cursor=cursor,
             )
             if not sent_ok:
                 cursor.execute("ROLLBACK;")
