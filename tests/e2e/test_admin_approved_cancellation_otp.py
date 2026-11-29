@@ -80,7 +80,9 @@ def _wait_new_email(prev_files, subject_substring=None, to_email=None, timeout=5
 
 
 def _extract_6digit_otp(email_body: str) -> str:
-    m = re.search(r"\b(\d{6})\b", email_body or "")
+    m = re.search(r"Your cancellation verification code is:\s+(\d{6})\b", email_body or "")
+    if not m:
+        m = re.search(r"\b(\d{6})\b", email_body or "")
     return m.group(1) if m else ""
 
 

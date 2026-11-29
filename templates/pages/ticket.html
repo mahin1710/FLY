@@ -107,6 +107,28 @@
           <div id="tSegmentsList" style="display: grid; gap: 8px; font-size: 0.88rem;"></div>
         </div>
 
+        <!-- Passenger & Seat Fare Breakdown -->
+        <div id="tFareBreakdownSection" class="is-hidden" style="border-top: 1px solid var(--border-subtle); padding-top: 14px;">
+          <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; margin-bottom: 8px;">Passenger &amp; Seat Fare Breakdown</div>
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+              <thead>
+                <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
+                  <th style="padding: 4px;">Passenger</th>
+                  <th style="padding: 4px;">Seat</th>
+                  <th style="padding: 4px;">Class</th>
+                  <th style="padding: 4px; text-align: right;">Base Fare</th>
+                  <th style="padding: 4px; text-align: right;">Rate</th>
+                  <th style="padding: 4px; text-align: right;">Seat Fee</th>
+                  <th style="padding: 4px; text-align: right;">Final Fare</th>
+                </tr>
+              </thead>
+              <tbody id="tFareBreakdownBody"></tbody>
+            </table>
+          </div>
+          <div id="tFareTotalsLine" style="margin-top: 8px; font-size: 0.8rem; color: var(--text-secondary);"></div>
+        </div>
+
         <!-- Notification & Support Footer -->
         <div style="border-top: 1px solid var(--border-subtle); padding-top: 12px; font-size: 0.82rem; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;">
           <span>Support: <strong>+880-9612-359359</strong> &bull; support@fly-booking.com</span>
@@ -220,6 +242,29 @@
 
     if (Array.isArray(t.notifications) && t.notifications.length) {
       document.getElementById('tNotifSummary').textContent = `Dispatched: ${t.notifications[0].subject} (${t.notifications[0].status})`;
+    }
+
+    const fb = t.fareBreakdown || {};
+    const pfList = fb.passengerFares || [];
+    const fbSec = document.getElementById('tFareBreakdownSection');
+    const fbBody = document.getElementById('tFareBreakdownBody');
+    const fbTotals = document.getElementById('tFareTotalsLine');
+    const fmtTaka = v => '৳' + Math.round(Number(v || 0)).toLocaleString('en-US');
+    if (fbSec && fbBody && pfList.length) {
+      fbSec.classList.remove('is-hidden');
+      fbBody.innerHTML = pfList.map(pf => `
+        <tr style="border-bottom:1px solid var(--border-subtle);">
+          <td style="padding:4px;"><strong>${esc(pf.label)}</strong></td>
+          <td style="padding:4px;font-family:var(--font-mono);">${esc(pf.seatCode)}</td>
+          <td style="padding:4px;">${esc(pf.seatClass)}</td>
+          <td style="padding:4px;text-align:right;">${fmtTaka(pf.baseFare)}</td>
+          <td style="padding:4px;text-align:right;">${pf.fareRatePct}%</td>
+          <td style="padding:4px;text-align:right;">${fmtTaka(pf.seatSelectionFee)}</td>
+          <td style="padding:4px;text-align:right;font-weight:700;">${fmtTaka(pf.finalFare)}</td>
+        </tr>`).join('');
+      if (fbTotals) {
+        fbTotals.innerHTML = `Adult Total: <strong>${fmtTaka(fb.adultTotal || 0)}</strong> &bull; Child Total: <strong>${fmtTaka(fb.childTotal || 0)}</strong> &bull; Infant Total: <strong>${fmtTaka(fb.infantTotal || 0)}</strong> &bull; Seat Fees: <strong>${fmtTaka(fb.seatSelectionFees || fb.seatUpgradeFee || 0)}</strong> &bull; Taxes &amp; Charges: <strong>${fmtTaka(fb.taxesAndCharges || ((fb.taxes || 0) + (fb.airlineCharges || 0)))}</strong> &bull; Grand Total: <strong>${fmtTaka(t.totalAmount || fb.totalPayable || 0)}</strong>`;
+      }
     }
   }
 

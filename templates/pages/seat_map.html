@@ -48,20 +48,40 @@
       <div class="cabin-fuselage" id="cabinGridContainer">
         <div style="padding: 40px; text-align: center; color: var(--text-muted);">Loading interactive seat layout...</div>
       </div>
+
+      <!-- Clicked / Selected Seat Inspector Card -->
+      <div id="selectedSeatInspector" class="is-hidden" style="margin-top: 16px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--accent-primary); background: var(--bg-secondary);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+          <strong style="font-size: 0.96rem;">Selected Seat Details — <span id="inspSeatCode">--</span></strong>
+          <span class="fly-badge fly-badge-success" id="inspSeatAvail">Available</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; font-size: 0.84rem;">
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">SEAT CLASS</span><strong id="inspSeatClass">--</strong></div>
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">BASE FARE</span><strong id="inspBaseFare">--</strong></div>
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">PASSENGER TYPE</span><strong id="inspPaxType">--</strong></div>
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">FARE PERCENTAGE</span><strong id="inspRatePct">--</strong></div>
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">TICKET FARE</span><strong id="inspTicketFare">--</strong></div>
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">SEAT SELECTION FEE</span><strong id="inspSeatFee">--</strong></div>
+          <div><span style="color:var(--text-muted);display:block;font-size:0.74rem;">SEAT TOTAL</span><strong id="inspSeatTotal" style="color: var(--accent-primary);">--</strong></div>
+        </div>
+      </div>
     </section>
 
     <aside class="fly-card" style="padding: 22px; position: sticky; top: 90px;">
-      <h2 style="margin: 0 0 12px; font-size: 1.12rem;">Select Travellers</h2>
-      <p style="margin: 0 0 14px; font-size: 0.82rem; color: var(--text-muted);">
-        Adults and Children each require an aircraft seat. Lap Infants (under 2 yrs) share an accompanying Adult seat (max 1 infant per adult).
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+        <h2 style="margin: 0; font-size: 1.12rem;">Select Travellers</h2>
+        <span class="fly-badge fly-badge-info" id="valTotalTravellers">1 Traveller</span>
+      </div>
+      <p style="margin: 0 0 12px; font-size: 0.81rem; color: var(--text-muted);" id="travellerPolicyNote">
+        Minimum 1 Adult (12+ yrs) required. Infants receive 50% fare only when assigned a separate seat; lap infants use the lap-infant rule.
       </p>
 
-      <!-- Select Travellers Controls (+/-) -->
+      <!-- Select Travellers Controls (+/-) with Backend-Loaded Fare Percentages -->
       <div style="display: grid; gap: 10px; margin-bottom: 14px; padding: 12px; background: var(--bg-secondary); border-radius: 10px;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div>
-            <strong style="font-size: 0.9rem;">Adults</strong>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">12+ years</div>
+            <strong style="font-size: 0.9rem;">Adult</strong> <span style="font-size: 0.78rem; color: var(--text-muted);">(12+ years)</span>
+            <div style="font-size: 0.74rem; color: var(--accent-primary); font-weight: 600;" id="rateAdultsBadge">100% of base fare</div>
           </div>
           <div style="display: inline-flex; align-items: center; gap: 8px;">
             <button type="button" class="fly-btn fly-btn-outline" id="btnMinusAdults" style="padding: 4px 10px;" aria-label="Decrease adults">-</button>
@@ -71,8 +91,8 @@
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div>
-            <strong style="font-size: 0.9rem;">Children</strong>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">2–11 years (75% fare)</div>
+            <strong style="font-size: 0.9rem;">Child</strong> <span style="font-size: 0.78rem; color: var(--text-muted);">(2–11 years)</span>
+            <div style="font-size: 0.74rem; color: var(--accent-primary); font-weight: 600;" id="rateChildrenBadge">75% of base fare</div>
           </div>
           <div style="display: inline-flex; align-items: center; gap: 8px;">
             <button type="button" class="fly-btn fly-btn-outline" id="btnMinusChildren" style="padding: 4px 10px;" aria-label="Decrease children">-</button>
@@ -82,8 +102,8 @@
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div>
-            <strong style="font-size: 0.9rem;">Infants</strong>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">Under 2 years (10% fare, lap)</div>
+            <strong style="font-size: 0.9rem;">Infant</strong> <span style="font-size: 0.78rem; color: var(--text-muted);">(Under 2 years)</span>
+            <div style="font-size: 0.74rem; color: var(--accent-primary); font-weight: 600;" id="rateInfantsBadge">50% if seated / 10% lap</div>
           </div>
           <div style="display: inline-flex; align-items: center; gap: 8px;">
             <button type="button" class="fly-btn fly-btn-outline" id="btnMinusInfants" style="padding: 4px 10px;" aria-label="Decrease infants">-</button>
@@ -91,37 +111,68 @@
             <button type="button" class="fly-btn fly-btn-outline" id="btnPlusInfants" style="padding: 4px 10px;" aria-label="Increase infants">+</button>
           </div>
         </div>
+        <div id="seatedInfantsRow" class="is-hidden" style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border-subtle); padding-top: 8px;">
+          <div>
+            <strong style="font-size: 0.84rem;">Infants With Separate Seat</strong>
+            <div style="font-size: 0.72rem; color: var(--text-muted);">50% fare only when assigned own seat</div>
+          </div>
+          <div style="display: inline-flex; align-items: center; gap: 8px;">
+            <button type="button" class="fly-btn fly-btn-outline" id="btnMinusSeatedInfants" style="padding: 3px 9px;" aria-label="Decrease seated infants">-</button>
+            <strong id="valSeatedInfants" style="min-width: 18px; text-align: center;">0</strong>
+            <button type="button" class="fly-btn fly-btn-outline" id="btnPlusSeatedInfants" style="padding: 3px 9px;" aria-label="Increase seated infants">+</button>
+          </div>
+        </div>
       </div>
 
+      <!-- Passenger Seat Assignment & Optional Age Pre-Check -->
       <div style="padding: 12px; background: var(--bg-secondary); border-radius: 10px; margin-bottom: 14px;">
-        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px;">Selected Seats (<span id="seatsRequiredLabel">1</span> required)</div>
-        <div id="selectedSeatsList" style="display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px;">
-          <span style="color: var(--text-muted); font-size: 0.88rem;">No seats selected yet</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="font-size: 0.8rem; color: var(--text-muted);">Passenger Seat Assignment (<span id="seatsRequiredLabel">1</span> seat needed)</span>
+          <span style="font-size: 0.72rem; color: var(--accent-primary);">Click passenger to assign</span>
+        </div>
+        <div id="passengerAssignmentList" style="display: grid; gap: 8px;"></div>
+        <div id="selectedSeatsList" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
+          <span style="color: var(--text-muted); font-size: 0.82rem;">No seats selected yet</span>
         </div>
       </div>
 
       <div id="fareRevalidateNotice" class="fly-alert fly-alert-info is-hidden" style="margin-bottom: 12px; font-size: 0.82rem;"></div>
 
       <div id="fareAwaitingSeatNotice" style="padding: 12px; border-radius: 10px; background: var(--bg-secondary); font-size: 0.84rem; color: var(--text-muted); margin-bottom: 16px; border-top: 1px solid var(--border-subtle);">
-        Select seat(s) on the aircraft map to view your exact ticket fare based on seat tier and legroom.
+        Select seat(s) on the aircraft map to view your exact passenger-by-passenger fare summary based on seat class, traveller age category, and any seat selection fees.
       </div>
 
-      <div id="fareBreakdownRows" class="is-hidden" style="display: grid; gap: 8px; font-size: 0.9rem; margin-bottom: 16px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
-        <div style="display: flex; justify-content: space-between;">
-          <span style="color: var(--text-muted);">Base Fare (<span id="farePaxSummary">1 Adult</span> &bull; <span id="fareSeatTierLabel">Economy</span>)</span>
-          <strong id="fareBaseVal">--</strong>
+      <div id="fareBreakdownRows" class="is-hidden" style="display: grid; gap: 8px; font-size: 0.86rem; margin-bottom: 16px; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <strong style="font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase;">Flight Fare Summary</strong>
+          <span style="font-size: 0.75rem; color: var(--text-muted);"><span id="farePaxSummary">1 Adult</span> &bull; <span id="fareSeatTierLabel">Economy</span></span>
         </div>
-        <div style="display: flex; justify-content: space-between;">
-          <span style="color: var(--text-muted);">Taxes &amp; Airport Charges</span>
-          <strong id="fareTaxVal">--</strong>
+        <div style="overflow-x: auto;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem;">
+            <thead>
+              <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
+                <th style="padding: 4px 3px;">Passenger</th>
+                <th style="padding: 4px 3px;">Seat</th>
+                <th style="padding: 4px 3px;">Class</th>
+                <th style="padding: 4px 3px; text-align: right;">Base</th>
+                <th style="padding: 4px 3px; text-align: right;">Rate</th>
+                <th style="padding: 4px 3px; text-align: right;">Final</th>
+              </tr>
+            </thead>
+            <tbody id="fareSummaryTableBody"></tbody>
+          </table>
         </div>
-        <div style="display: flex; justify-content: space-between;">
-          <span style="color: var(--text-muted);">Extra Legroom / Seat Fee</span>
-          <strong id="fareSeatFeeVal">--</strong>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 1.05rem; border-top: 1px solid var(--border-subtle); padding-top: 8px;">
-          <strong>Ticket Total</strong>
-          <strong id="fareTotalVal" style="color: var(--accent-primary);">--</strong>
+        <div style="border-top: 1px dashed var(--border-subtle); padding-top: 8px; display: grid; gap: 5px;">
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Adult Total</span><strong id="fareAdultTotalVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;" id="fareChildTotalRow"><span style="color: var(--text-muted);">Child Total</span><strong id="fareChildTotalVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;" id="fareInfantTotalRow"><span style="color: var(--text-muted);">Infant Total</span><strong id="fareInfantTotalVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Ticket Subtotal (<span id="fareBaseLabelRef">Base</span>)</span><strong id="fareBaseVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Seat Selection Fees</span><strong id="fareSeatFeeVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--text-muted);">Taxes &amp; Other Charges</span><strong id="fareTaxVal">৳0</strong></div>
+          <div style="display: flex; justify-content: space-between; font-size: 1.06rem; border-top: 1px solid var(--border-subtle); padding-top: 8px; margin-top: 2px;">
+            <strong>Grand Total</strong>
+            <strong id="fareTotalVal" style="color: var(--accent-primary);">৳0</strong>
+          </div>
         </div>
       </div>
 

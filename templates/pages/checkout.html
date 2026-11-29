@@ -148,14 +148,32 @@
       </div>
       <div id="promoStatusMsg" style="font-size: 0.82rem; margin-bottom: 12px;"></div>
 
+      <div id="coPassengerFareTableWrap" style="margin-bottom: 12px; border-top: 1px solid var(--border-subtle); padding-top: 10px; overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem;">
+          <thead>
+            <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
+              <th style="padding: 4px 2px;">Passenger</th>
+              <th style="padding: 4px 2px;">Seat / Class</th>
+              <th style="padding: 4px 2px; text-align: right;">Rate</th>
+              <th style="padding: 4px 2px; text-align: right;">Final</th>
+            </tr>
+          </thead>
+          <tbody id="coPassengerFareBody"></tbody>
+        </table>
+      </div>
+
       <div style="display: grid; gap: 8px; font-size: 0.9rem; border-top: 1px solid var(--border-subtle); padding-top: 12px;">
-        <div style="display: flex; justify-content: space-between;"><span>Base Fare</span><strong id="coBase">BDT 0</strong></div>
-        <div style="display: flex; justify-content: space-between;"><span>Taxes &amp; Airport Fees</span><strong id="coTaxes">BDT 0</strong></div>
-        <div style="display: flex; justify-content: space-between;"><span>Add-Ons &amp; Seat Upgrades</span><strong id="coExtras">BDT 0</strong></div>
-        <div style="display: flex; justify-content: space-between; color: #059669;" id="coDiscountRow"><span>Promo Discount</span><strong id="coDiscount">-BDT 0</strong></div>
+        <div style="display: flex; justify-content: space-between;"><span>Adult Total</span><strong id="coAdultTotal">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;" id="coChildTotalRow"><span>Child Total</span><strong id="coChildTotal">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;" id="coInfantTotalRow"><span>Infant Total</span><strong id="coInfantTotal">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;"><span>Ticket Subtotal (Base)</span><strong id="coBase">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;"><span>Seat Selection Fees</span><strong id="coSeatFee">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;"><span>Taxes &amp; Airport Fees</span><strong id="coTaxes">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between;"><span>Baggage, Meal &amp; Protection</span><strong id="coExtras">৳0</strong></div>
+        <div style="display: flex; justify-content: space-between; color: #059669;" id="coDiscountRow"><span>Promo Discount</span><strong id="coDiscount">-৳0</strong></div>
         <div style="display: flex; justify-content: space-between; font-size: 1.12rem; border-top: 1px solid var(--border-subtle); padding-top: 10px;">
-          <strong>Total Payable</strong>
-          <strong id="coTotal" style="color: var(--accent-primary);">BDT 0</strong>
+          <strong>Grand Total</strong>
+          <strong id="coTotal" style="color: var(--accent-primary);">৳0</strong>
         </div>
       </div>
     </aside>

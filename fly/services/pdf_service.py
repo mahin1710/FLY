@@ -70,10 +70,11 @@ def _build_ticket_page_content(ticket: dict, verify_url: str = None):
         content_cmds.append(f"BT /F1 9 Tf 50 {y} Td ({_pdf_escape(seg_line)}) Tj ET")
         y -= 15
 
+    total_paid_str = f"{int(round(float(ticket.get('totalAmount') or 0))):,}"
     content_cmds.extend([
         "0.85 0.88 0.92 RG 1 w 50 424 m 545 424 l S",
         "BT /F2 11 Tf 50 408 Td (FARE & PAYMENT SUMMARY) Tj ET",
-        f"BT /F1 10 Tf 50 392 Td (Grand Total Paid: BDT {_pdf_escape(f\"{int(round(float(ticket.get('totalAmount') or 0))):,}\")}   |   Payment Ref: {_pdf_escape(ticket.get('paymentRef') or 'N/A')}) Tj ET",
+        f"BT /F1 10 Tf 50 392 Td (Grand Total Paid: BDT {_pdf_escape(total_paid_str)}   |   Payment Ref: {_pdf_escape(ticket.get('paymentRef') or 'N/A')}) Tj ET",
     ])
     fb = ticket.get("fareBreakdown") or {}
     pax_fares = fb.get("passengerFares") or []

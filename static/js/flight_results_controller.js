@@ -409,6 +409,9 @@
       const paxCount = this.getTotalPax();
       const seatQs = new URLSearchParams({
         pax: String(paxCount),
+        adults: String(this.searchParams.adults || 1),
+        children: String(this.searchParams.children || 0),
+        infants: String(this.searchParams.infants || 0),
         cabin: this.searchParams.cabin,
         tripType: this.searchParams.tripType
       });

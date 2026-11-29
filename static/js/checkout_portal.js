@@ -117,21 +117,56 @@
     }
   }
 
+  function formatTaka(val) {
+    return '৳' + Math.round(Number(val || 0)).toLocaleString('en-US');
+  }
+
+  function computeAgeOnDeparture(dobStr) {
+    if (!dobStr) return null;
+    const d = new Date(dobStr + 'T00:00:00Z');
+    if (isNaN(d.getTime())) return null;
+    const depRaw = state.booking && state.booking.dep_datetime ? String(state.booking.dep_datetime).slice(0, 10) : '';
+    const ref = depRaw ? new Date(depRaw + 'T00:00:00Z') : new Date();
+    if (d > ref || d > new Date()) return -1;
+    let age = ref.getUTCFullYear() - d.getUTCFullYear();
+    const m = ref.getUTCMonth() - d.getUTCMonth();
+    if (m < 0 || (m === 0 && ref.getUTCDate() < d.getUTCDate())) age -= 1;
+    return age;
+  }
+
   function renderPassengerInputs(count, existingList) {
     const container = document.getElementById('passengersFormsList');
     const seats = (state.booking && state.booking.seatCodes) || [];
+    const pfList = (state.booking && state.booking.fareBreakdown && state.booking.fareBreakdown.passengerFares) || [];
     const user = window.FlyApi.getUser() || {};
     let html = '';
     let seatIdx = 0;
     for (let i = 0; i < count; i++) {
       const p = existingList[i] || (i === 0 ? { type: 'adult', firstName: user.firstName || '', lastName: user.lastName || '' } : { type: 'adult' });
-      const pType = String(p.type || 'adult').toLowerCase();
-      const typeLabel = pType === 'infant' ? 'Infant (<2 yrs • Lap)' : (pType === 'child' ? 'Child (2-11 yrs)' : 'Adult (12+ yrs)');
-      const seatCode = pType === 'infant' ? '' : (seats[seatIdx++] || '');
-      const seatTag = seatCode ? ` — Seat ${esc(seatCode)}` : (pType === 'infant' ? ' — Shared Adult Lap Seat' : '');
+      const pf = pfList[i] || {};
+      const pType = String(p.type || pf.passengerType || 'adult').toLowerCase();
+      const hasSeat = pType === 'infant' ? Boolean(p.hasOwnSeat != null ? p.hasOwnSeat : (pf.hasOwnSeat != null ? pf.hasOwnSeat : (p.seatId != null))) : true;
+      const seatCode = p.seatCode || pf.seatCode || (!hasSeat ? 'Lap (Shared Adult Seat)' : (seats[seatIdx++] || ''));
+      const seatClass = p.seatClass || pf.seatClass || (state.booking && state.booking.cabin_class) || 'Economy';
+      const ratePct = pf.fareRatePct != null ? pf.fareRatePct : (pType === 'child' ? 75 : (pType === 'infant' ? (hasSeat ? 50 : 10) : 100));
+      const dobRequired = (pType === 'child' || pType === 'infant');
+      const age = computeAgeOnDeparture(p.dob || p.dateOfBirth || '');
+      const ageHint = age !== null ? (age < 0 ? 'Invalid DOB' : `Age: ${age} yrs`) : (dobRequired ? 'DOB required for validation' : 'Optional for adult');
+      const seatTag = (!hasSeat && pType === 'infant')
+        ? ' — Shared Adult Lap Seat (10%)'
+        : (seatCode ? ` — Seat ${esc(seatCode)} (${esc(seatClass)} • ${ratePct}%)` : '');
+
       html += `
-        <div class="pax-form-block" data-pax-idx="${i}" data-pax-type="${esc(pType)}" data-seat-code="${esc(seatCode)}" style="padding:14px;background:var(--bg-secondary);border-radius:10px;">
-          <div style="font-weight:700;margin-bottom:10px;">Passenger ${i + 1}: ${esc(typeLabel)}${seatTag}</div>
+        <div class="pax-form-block" data-pax-idx="${i}" data-pax-type="${esc(pType)}" data-has-seat="${hasSeat ? '1' : '0'}" data-seat-id="${esc(p.seatId != null ? p.seatId : (pf.seatId != null ? pf.seatId : ''))}" data-seat-code="${esc(seatCode)}" style="padding:14px;background:var(--bg-secondary);border-radius:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="font-weight:700;">Passenger ${i + 1}${seatTag}</div>
+            ${hasSeat ? `
+            <select class="fly-select pax-cat-select" aria-label="Passenger category" style="width:auto;padding:4px 8px;font-size:0.8rem;">
+              <option value="adult" ${pType === 'adult' ? 'selected' : ''}>Adult (12+ yrs • 100%)</option>
+              <option value="child" ${pType === 'child' ? 'selected' : ''}>Child (2–11 yrs • 75%)</option>
+              ${pType === 'infant' ? `<option value="infant" selected>Infant (&lt;2 yrs • Seated 50%)</option>` : ''}
+            </select>` : `<span class="fly-badge">Infant (&lt;2 yrs • Lap 10%)</span>`}
+          </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
             <div class="fly-field">
               <label class="fly-label">First Name *</label>
@@ -146,13 +181,47 @@
               <input type="text" class="fly-input pax-doc" value="${esc(p.passportNumber || p.documentNumber || '')}">
             </div>
             <div class="fly-field">
-              <label class="fly-label">Date of Birth</label>
-              <input type="date" class="fly-input pax-dob" value="${esc(p.dob || p.dateOfBirth || '')}">
+              <label class="fly-label">Date of Birth ${dobRequired ? '*' : ''}</label>
+              <input type="date" class="fly-input pax-dob" value="${esc(p.dob || p.dateOfBirth || '')}" ${dobRequired ? 'required' : ''}>
+              <div class="pax-age-hint" style="font-size:0.72rem;color:var(--text-muted);margin-top:3px;">${esc(ageHint)}</div>
             </div>
           </div>
         </div>`;
     }
     container.innerHTML = html;
+
+    container.querySelectorAll('.pax-cat-select').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        const blk = sel.closest('.pax-form-block');
+        if (!blk) return;
+        blk.setAttribute('data-pax-type', sel.value);
+        const dobInp = blk.querySelector('.pax-dob');
+        if (dobInp) dobInp.required = (sel.value === 'child' || sel.value === 'infant');
+        try {
+          await syncDetailsToServer(true);
+        } catch (err) {
+          showAlert(err.message || 'Could not update passenger category.', true);
+        }
+      });
+    });
+
+    container.querySelectorAll('.pax-dob').forEach(inp => {
+      inp.addEventListener('change', () => {
+        const blk = inp.closest('.pax-form-block');
+        const hintEl = blk && blk.querySelector('.pax-age-hint');
+        const ptype = (blk && blk.getAttribute('data-pax-type')) || 'adult';
+        const age = computeAgeOnDeparture(inp.value);
+        if (!hintEl) return;
+        if (age === null) {
+          hintEl.textContent = (ptype === 'child' || ptype === 'infant') ? 'DOB required for validation' : 'Optional for adult';
+          hintEl.style.color = 'var(--text-muted)';
+          return;
+        }
+        const ok = age >= 0 && ((ptype === 'adult' && age >= 12) || (ptype === 'child' && age >= 2 && age <= 11) || (ptype === 'infant' && age < 2));
+        hintEl.textContent = ok ? `Age ${age} yrs • Valid ${ptype}` : `Invalid age (${age} yrs) for ${ptype}`;
+        hintEl.style.color = ok ? '#059669' : '#dc2626';
+      });
+    });
   }
 
   async function loadSavedTravelers() {
@@ -181,16 +250,35 @@
 
   function renderFareSummary(fb) {
     const base = Number(fb.baseFare || 0);
-    const tax = Number(fb.taxes != null ? fb.taxes : (fb.taxesAndFees || 0)) + Number(fb.airlineCharges || 0);
-    const extras = Number(fb.baggageFee || fb.luggageFee || 0) + Number(fb.mealFee || 0) + Number(fb.insuranceFee || 0) + Number(fb.seatUpgradeFee || 0);
+    const seatFee = Number(fb.seatSelectionFees != null ? fb.seatSelectionFees : (fb.seatUpgradeFee || 0));
+    const tax = Number(fb.taxes != null ? fb.taxes : (fb.taxesAndFees || 0)) + Number(fb.airlineCharges || 0) + Number(fb.serviceCharges || 0);
+    const extras = Number(fb.baggageFee || fb.luggageFee || 0) + Number(fb.mealFee || 0) + Number(fb.insuranceFee || 0);
     const disc = Number(fb.discount || 0);
-    const total = Number(fb.totalPayable || (base + tax + extras - disc));
+    const total = Number(fb.totalPayable || (base + seatFee + tax + extras - disc));
 
-    document.getElementById('coBase').textContent = window.FlyApi.formatBDT(base);
-    document.getElementById('coTaxes').textContent = window.FlyApi.formatBDT(tax);
-    document.getElementById('coExtras').textContent = window.FlyApi.formatBDT(extras);
-    document.getElementById('coDiscount').textContent = '-' + window.FlyApi.formatBDT(disc);
-    document.getElementById('coTotal').textContent = window.FlyApi.formatBDT(total);
+    const pfBody = document.getElementById('coPassengerFareBody');
+    if (pfBody) {
+      const rows = fb.passengerFares || [];
+      pfBody.innerHTML = rows.map(pf => `
+        <tr style="border-bottom:1px solid var(--border-subtle);">
+          <td style="padding:4px 2px;"><strong>${esc(pf.label)}</strong></td>
+          <td style="padding:4px 2px;">${esc(pf.seatCode)} (${esc(pf.seatClass)})</td>
+          <td style="padding:4px 2px;text-align:right;">${pf.fareRatePct}%</td>
+          <td style="padding:4px 2px;text-align:right;font-weight:700;">${formatTaka(pf.finalFare)}</td>
+        </tr>`).join('') || '<tr><td colspan="4" style="padding:4px;color:var(--text-muted);">Per-seat summary loaded</td></tr>';
+    }
+
+    document.getElementById('coAdultTotal').textContent = formatTaka(fb.adultTotal != null ? fb.adultTotal : base);
+    document.getElementById('coChildTotal').textContent = formatTaka(fb.childTotal || 0);
+    document.getElementById('coChildTotalRow').classList.toggle('is-hidden', Number(fb.childTotal || 0) <= 0);
+    document.getElementById('coInfantTotal').textContent = formatTaka(fb.infantTotal || 0);
+    document.getElementById('coInfantTotalRow').classList.toggle('is-hidden', Number(fb.infantTotal || 0) <= 0);
+    document.getElementById('coBase').textContent = formatTaka(base);
+    document.getElementById('coSeatFee').textContent = formatTaka(seatFee);
+    document.getElementById('coTaxes').textContent = formatTaka(tax);
+    document.getElementById('coExtras').textContent = formatTaka(extras);
+    document.getElementById('coDiscount').textContent = '-' + formatTaka(disc);
+    document.getElementById('coTotal').textContent = formatTaka(total);
   }
 
   function collectExtrasPayload() {
@@ -209,8 +297,11 @@
       const ln = blk.querySelector('.pax-ln').value.trim();
       const doc = blk.querySelector('.pax-doc').value.trim();
       const dob = blk.querySelector('.pax-dob').value;
+      const sidAttr = blk.getAttribute('data-seat-id');
       return {
         type: blk.getAttribute('data-pax-type') || 'adult',
+        hasOwnSeat: blk.getAttribute('data-has-seat') !== '0',
+        seatId: sidAttr ? Number(sidAttr) : null,
         firstName: fn,
         lastName: ln,
         fullName: (fn + ' ' + ln).trim(),
@@ -343,9 +434,24 @@
     payBtn.addEventListener('click', async () => {
       const paxBlocks = Array.from(document.querySelectorAll('.pax-form-block'));
       for (let i = 0; i < paxBlocks.length; i++) {
-        if (!paxBlocks[i].querySelector('.pax-fn').value.trim() || !paxBlocks[i].querySelector('.pax-ln').value.trim()) {
+        const blk = paxBlocks[i];
+        const ptype = blk.getAttribute('data-pax-type') || 'adult';
+        const dobVal = blk.querySelector('.pax-dob').value;
+        if (!blk.querySelector('.pax-fn').value.trim() || !blk.querySelector('.pax-ln').value.trim()) {
           showAlert(`Please enter First Name and Last Name for Passenger ${i + 1}.`, true);
           return;
+        }
+        if ((ptype === 'child' || ptype === 'infant') && !dobVal) {
+          showAlert(`Please enter Date of Birth for Passenger ${i + 1} (${ptype}) to verify age eligibility.`, true);
+          return;
+        }
+        if (dobVal) {
+          const age = computeAgeOnDeparture(dobVal);
+          const ok = age !== null && age >= 0 && ((ptype === 'adult' && age >= 12) || (ptype === 'child' && age >= 2 && age <= 11) || (ptype === 'infant' && age < 2));
+          if (!ok) {
+            showAlert(`Passenger ${i + 1} Date of Birth does not match selected category (${ptype}).`, true);
+            return;
+          }
         }
       }
       if (!document.getElementById('contactEmail').value.trim()) {
@@ -366,13 +472,31 @@
       payBtn.textContent = 'Verifying OTP & Authorizing Payment...';
       try {
         await syncDetailsToServer(false);
-        const res = await window.FlyApi.post('/api/bookings/confirm', {
+        const confirmPayload = {
           bookingReference: bookingRef,
           paymentMethod: method,
           scenario: scenario,
           otpCode: otpCode,
           idempotencyKey: state.idempotencyKey
-        });
+        };
+        let res;
+        try {
+          res = await window.FlyApi.post('/api/bookings/confirm', confirmPayload);
+        } catch (errFirst) {
+          if (errFirst && errFirst.code === 'FARE_CHANGED' && errFirst.data && errFirst.data.details) {
+            const det = errFirst.data.details;
+            if (det.fareBreakdown) renderFareSummary(det.fareBreakdown);
+            const accept = window.confirm(
+              `Booking fare updated from ${formatTaka(det.previousAmount)} to ${formatTaka(det.updatedAmount)} before payment. Proceed with the updated fare?`
+            );
+            if (!accept) throw errFirst;
+            confirmPayload.acceptPriceChange = true;
+            confirmPayload.idempotencyKey = 'PAY-' + bookingRef + '-' + Date.now();
+            res = await window.FlyApi.post('/api/bookings/confirm', confirmPayload);
+          } else {
+            throw errFirst;
+          }
+        }
         try { sessionStorage.removeItem('fly_active_booking_ref'); } catch (_) {}
         const pnr = res.pnrCode || (res.ticket && res.ticket.pnrCode) || bookingRef;
         window.location.href = '/ticket/' + encodeURIComponent(pnr);

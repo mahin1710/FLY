@@ -848,7 +848,7 @@ def api_my_reservations():
         SELECT b.id as bookingId, b.booking_reference as bookingReference, b.pnr_code as pnrCode,
                b.status, b.total_amount, b.discount_amount, b.promo_code, b.cabin_class,
                b.nbr_luggages, b.weight, b.created_at, b.expires_at, b.paid_at,
-               b.cancelled_at, b.refund_amount, b.refund_status, b.passenger_data, b.return_flight_id, b.trip_type,
+               b.cancelled_at, b.refund_amount, b.refund_status, b.passenger_data, b.fare_breakdown, b.return_flight_id, b.trip_type,
                b.fare_family, b.fee_policy_version,
                f.id as flightId, f.flight_number, f.dep_datetime, f.arr_datetime, f.status as flightStatus,
                al.id as airlineId, al.name as airlineName, al.IATA as airlineIATA,
@@ -885,6 +885,11 @@ def api_my_reservations():
             d["secondsRemaining"] = 0
         if d.get("detailedRefundStatus"):
             d["refund_status"] = d["detailedRefundStatus"]
+        if d.get("fare_breakdown"):
+            try:
+                d["fareBreakdown"] = json.loads(d["fare_breakdown"])
+            except Exception:
+                d["fareBreakdown"] = None
         bookings_list.append(d)
     return jsonify(bookings_list)
 

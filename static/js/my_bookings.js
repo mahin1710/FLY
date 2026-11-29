@@ -135,6 +135,11 @@
           </div>`;
       }
 
+      const fbPax = (b.fareBreakdown && Array.isArray(b.fareBreakdown.passengerFares)) ? b.fareBreakdown.passengerFares : [];
+      const paxSummaryLine = fbPax.length
+        ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">` + fbPax.map(pf => `<span class="fly-badge">${esc(pf.label)}: ${esc(pf.seatCode)} (${pf.fareRatePct}% &bull; ৳${Math.round(Number(pf.finalFare || 0)).toLocaleString('en-US')})</span>`).join('') + `</div>`
+        : '';
+
       return `
         <article class="fly-card" style="padding:20px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
           <div style="min-width:260px;flex:1;">
@@ -151,6 +156,7 @@
               Cabin: ${esc(b.cabin_class || 'Economy')} &bull; Seats: <strong>${esc(b.seatNumbers || '--')}</strong>
               ${b.refund_amount ? ` &bull; Refund: ${window.FlyApi.formatBDT(b.refund_amount)} (${esc(b.refund_status || '')})` : ''}
             </div>
+            ${paxSummaryLine}
             ${cancelStatusBanner}
           </div>
           <div style="text-align:right;">
