@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}FLY — Flights &amp; Travel Booking{% endblock %}</title>
+  <meta name="description"
+    content="{% block meta_description %}Search and book flights across Bangladesh and international routes with clear pricing and seat selection on FLY.{% endblock %}">
+  <meta name="author" content="mahin1710">
+
+  <link rel="icon" type="image/svg+xml" href="/images/fly_icon.svg">
+  <link rel="alternate icon" type="image/png" href="/images/favicon.png">
+
+  <!-- Google Fonts: Playfair Display, Plus Jakarta Sans, Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
+
+  <!-- Immediate Theme Initializer to prevent light/dark flash -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('fly_theme') || 'light';
+        document.documentElement.setAttribute('data-theme', saved);
+      } catch (_) { }
+    })();
+  </script>
+
+  <link rel="stylesheet" href="/css/style.css">
+  {% block extra_head %}{% endblock %}
+</head>
+
+<body class="site-body">
+  <!-- Skip to Main Content Link for Keyboard Accessibility -->
+  <a href="#mainContent" class="skip-to-content">Skip to main content</a>
+
+  <!-- Global App Header / Navbar (Fixed Across Every Page) -->
+  <header class="app-header is-fixed" id="appHeader" role="banner">
+    <div class="header-container">
+
+      <!-- 1. LEFT AREA: Brand Logo & Identity -->
+      <div class="header-left-area" id="headerLeftArea">
+        <!-- Brand Logo -->
+        <a href="/" class="brand-wrapper" id="brandLogo" aria-label="FLY Homepage">
+          <div class="brand-logo-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="brand-svg-icon"
+              aria-hidden="true">
+              <path
+                d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.3c.4-.2.6-.6.5-1.1z" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">FLY</span>
+            <span class="brand-sub">Aviation &amp; Travel</span>
+          </div>
+        </a>
+      </div>
+
+      <!-- 2. CENTER AREA: Primary Navigation with Auto-Detected Active Page Indicator -->
+      <nav class="nav-links header-center-area" id="mainNav" aria-label="Primary Navigation">
+        <a href="/" class="nav-btn {% if request.path == '/' %}active{% endif %}" id="navHomeLink" data-route="home">
+          <span>Home</span>
+        </a>
+        <a href="/flights/search"
+          class="nav-btn {% if request.path.startswith('/flight') or request.path.startswith('/booking') %}active{% endif %}"
+          id="navFlightsLink" data-route="flights">
+          <span>Flights</span>
+        </a>
+        <a href="/manage-booking" class="nav-btn {% if request.path == '/manage-booking' %}active{% endif %}"
+          id="navManageBookingLink" data-route="manage-booking">
+          <span>Manage Booking</span>
+        </a>
+        <a href="/my-bookings" class="nav-btn {% if request.path == '/my-bookings' %}active{% endif %}"
+          id="navMyBookingsLink" data-route="my-bookings">
+          <span>My Bookings</span>
+        </a>
+        <a href="/support" class="nav-btn {% if request.path == '/support' %}active{% endif %}" id="navSupportLink"
+          data-route="support">
+          <span>Support</span>
+        </a>
+        <a href="/admin" class="nav-btn {% if request.path.startswith('/admin') %}active{% endif %}" id="navAdminLink"
+          data-route="admin">
+          <span>Dashboard</span>
+        </a>
+      </nav>
+
+      <!-- 3. RIGHT AREA: Theme Toggle, Account Menu & Mobile Toggle -->
+      <div class="header-right-area" id="headerRightArea">
+        <!-- Dark/Light Theme Switcher on Right Side -->
+        <button class="theme-toggle-btn" id="themeToggleBtn" type="button" title="Toggle Dark / Light Mode"
+          aria-label="Toggle dark and light theme">
+          <svg class="theme-icon sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <circle cx="12" cy="12" r="5" />
+            <line x1="12" x2="12" y1="1" y2="3" />
+            <line x1="12" x2="12" y1="21" y2="23" />
+            <line x1="4.22" x2="5.64" y1="4.22" y2="5.64" />
+            <line x1="18.36" x2="19.78" y1="18.36" y2="19.78" />
+            <line x1="1" x2="3" y1="12" y2="12" />
+            <line x1="21" x2="23" y1="12" y2="12" />
+            <line x1="4.22" x2="5.64" y1="19.78" y2="18.36" />
+            <line x1="18.36" x2="19.78" y1="5.64" y2="4.22" />
+          </svg>
+          <svg class="theme-icon moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <span class="theme-toggle-label" id="themeToggleLabel">Theme</span>
+        </button>
+
+        <!-- Account / Profile Dropdown Menu on Right Side -->
+        <div class="header-account-wrapper" id="headerAccountWrapper">
+          <button class="account-trigger-btn" id="accountTriggerBtn" type="button" aria-haspopup="true"
+            aria-expanded="false" aria-controls="headerAccountDropdown" aria-label="User Account and Profile Menu">
+            <span class="account-avatar-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </span>
+            <span class="account-trigger-label" id="accountTriggerLabel">Account</span>
+            <svg class="account-chevron-icon" viewBox="0 0 24 24" width="13" height="13" fill="none"
+              stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+
+          <!-- Dropdown Panel (Right-Aligned) -->
+          <div class="header-account-dropdown" id="headerAccountDropdown" role="menu" aria-label="Account Options">
+            <div class="dropdown-user-header" id="dropdownUserHeader">
+              <div class="dropdown-avatar-badge" id="dropdownAvatarBadge">✈️</div>
+              <div class="dropdown-user-meta">
+                <div class="dropdown-user-name" id="dropdownUserName">Guest Traveler</div>
+                <div class="dropdown-user-sub" id="dropdownUserSub">Not signed in</div>
+              </div>
+            </div>
+
+            <div class="dropdown-divider"></div>
+
+            <div class="dropdown-menu-list">
+              <a href="/login" class="dropdown-item" id="dropdownLoginLink" role="menuitem">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                  <polyline points="10 17 15 12 10 7" />
+                  <line x1="15" x2="3" y1="12" y2="12" />
+                </svg>
+                <span>Sign In / Register</span>
+              </a>
+              <a href="/profile" class="dropdown-item" id="dropdownProfileLink" role="menuitem">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>My Account &amp; Profile</span>
+              </a>
+              <a href="/my-bookings" class="dropdown-item" id="dropdownBookingsLink" role="menuitem">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect width="20" height="14" x="2" y="5" rx="2" />
+                  <line x1="2" y1="10" x2="22" y2="10" />
+                </svg>
+                <span>My Bookings</span>
+              </a>
+              <a href="/manage-booking" class="dropdown-item" id="dropdownManageLink" role="menuitem">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="16" y1="13" x2="8" y2="13" />
+                  <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+                <span>Manage Itinerary</span>
+              </a>
+
+              <div class="dropdown-divider" id="dropdownAuthDivider"></div>
+
+              <!-- Dedicated Logout Option on Right Side -->
+              <button type="button" class="dropdown-item dropdown-item-danger" id="dropdownLogoutBtn" role="menuitem"
+                onclick="window.flyLogout()">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" x2="9" y1="12" y2="12" />
+                </svg>
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accessible Mobile Menu Hamburger Toggle -->
+        <button class="mobile-menu-toggle" id="mobileMenuToggle" type="button" aria-label="Open navigation menu"
+          aria-expanded="false" aria-controls="mobileNavDrawer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="hamburger-icon"
+            aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+
+        <!-- Hidden container for legacy script compatibility -->
+        <div id="authArea" style="display: none;"></div>
+      </div>
+
+    </div>
+  </header>
+
+  </div>
+  </header>
+
+  <!-- Keyboard-Accessible Mobile Navigation Drawer -->
+  <div class="mobile-nav-overlay" id="mobileNavOverlay" aria-hidden="true"></div>
+  <nav class="mobile-nav-drawer" id="mobileNavDrawer" role="dialog" aria-modal="true"
+    aria-label="Mobile Navigation Menu" aria-hidden="true">
+    <div class="mobile-nav-header">
+      <div class="brand-wrapper">
+        <div class="brand-logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="brand-svg-icon"
+            aria-hidden="true">
+            <path
+              d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.3c.4-.2.6-.6.5-1.1z" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">FLY</span>
+          <span class="brand-sub">Navigation</span>
+        </div>
+      </div>
+      <button class="mobile-nav-close" id="mobileNavClose" type="button" aria-label="Close navigation menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width: 20px; height: 20px;"
+          aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="mobile-nav-body">
+      <div class="mobile-nav-list">
+        <a href="/" class="mobile-nav-link {% if request.path == '/' %}active{% endif %}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <polyline points="9 22 9 12 15 12 15 22" />
+          </svg>
+          <span>Home</span>
+        </a>
+        <a href="/flights/search" class="mobile-nav-link {% if request.path.startswith('/flights') %}active{% endif %}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path
+              d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.3c.4-.2.6-.6.5-1.1z" />
+          </svg>
+          <span>Flights</span>
+        </a>
+        <a href="/manage-booking" class="mobile-nav-link {% if request.path == '/manage-booking' %}active{% endif %}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          <span>Manage Booking</span>
+        </a>
+        <a href="/#destinations" class="mobile-nav-link">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+          </svg>
+          <span>Destinations</span>
+        </a>
+        <a href="/#offers" class="mobile-nav-link">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+            <line x1="7" y1="7" x2="7.01" y2="7" />
+          </svg>
+          <span>Offers</span>
+        </a>
+        <a href="/#travel-info" class="mobile-nav-link">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <span>Travel Information</span>
+        </a>
+        <a href="/support" class="mobile-nav-link {% if request.path == '/support' %}active{% endif %}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span>Support &amp; Help</span>
+        </a>
+        <a href="/my-bookings" class="mobile-nav-link {% if request.path == '/my-bookings' %}active{% endif %}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <rect width="20" height="14" x="2" y="5" rx="2" />
+            <line x1="2" y1="10" x2="22" y2="10" />
+          </svg>
+          <span>My Bookings</span>
+        </a>
+        <a href="/admin" class="mobile-nav-link {% if request.path.startswith('/admin') %}active{% endif %}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M3 9h18" />
+            <path d="M9 21V9" />
+          </svg>
+          <span>Operations Console</span>
+        </a>
+      </div>
+
+      <div class="mobile-nav-divider"></div>
+
+      <div class="mobile-nav-auth" id="mobileNavAuth">
+        <a href="/login" class="btn-primary w-100" style="text-align: center;">Sign In / Account</a>
+      </div>
+
+      <div class="mobile-nav-meta">
+        <div class="mobile-locale-indicator">
+          <span>Currency: BDT (৳) &bull; Language: English</span>
+        </div>
+        <div class="mobile-compliance-indicator">
+          <span>CAAB &amp; IATA Standard Aligned</span>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Route-Level Breadcrumbs Block -->
+  {% block breadcrumbs %}{% endblock %}
+
+  <!-- Route-Level Alert & Error Boundary Container -->
+  <div id="routeAlertBoundary" class="container route-alert-container" style="display: none;"></div>
+
+  <!-- Main View Container -->
+  <main class="main-content" id="mainContent" role="main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Structured Modern Airline Footer -->
+  <footer class="app-main-footer" id="appMainFooter" role="contentinfo">
+    <div class="container footer-container">
+      <div class="footer-grid">
+        <!-- Col 1: Brand & Mission -->
+        <div class="footer-col footer-col-brand">
+          <a href="/" class="brand-wrapper" aria-label="FLY Homepage">
+            <div class="brand-logo-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="brand-svg-icon"
+                aria-hidden="true">
+                <path
+                  d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.3c.4-.2.6-.6.5-1.1z" />
+              </svg>
+            </div>
+            <div class="brand-text">
+              <span class="brand-title">FLY</span>
+              <span class="brand-sub">Aviation &amp; Travel</span>
+            </div>
+          </a>
+          <p class="footer-brand-desc">
+            Direct and regional flight reservations across Bangladesh and South Asia with upfront pricing, confirmed
+            seat holds, and customer privacy.
+          </p>
+          <div class="footer-compliance-tag">
+            <span>CAAB &amp; IATA Standard Aligned</span>
+          </div>
+        </div>
+
+        <!-- Col 2: Flight Services -->
+        <div class="footer-col">
+          <h4 class="footer-heading">Flight Services</h4>
+          <ul class="footer-links-list">
+            <li><a href="/flights/search">Search Flights</a></li>
+            <li><a href="/manage-booking">Manage Booking</a></li>
+            <li><a href="/my-bookings">My Booked Trips</a></li>
+            <li><a href="/support#baggage">Baggage Allowance Policy</a></li>
+          </ul>
+        </div>
+
+        <!-- Col 3: Travel Information -->
+        <div class="footer-col">
+          <h4 class="footer-heading">Travel Information</h4>
+          <ul class="footer-links-list">
+            <li><a href="/support">Help &amp; Customer Desk</a></li>
+            <li><a href="/support#checkin">Airport Check-In Guidelines</a></li>
+            <li><a href="/support#refunds">Refund &amp; Cancellation Policies</a></li>
+            <li><a href="/support#advisory">Travel Advisories</a></li>
+          </ul>
+        </div>
+
+        <!-- Col 4: Trust & Privacy -->
+        <div class="footer-col">
+          <h4 class="footer-heading">Trust &amp; Privacy</h4>
+          <ul class="footer-links-list">
+            <li><a href="/support#privacy">Customer Privacy Policy</a></li>
+            <li><a href="/support#terms">Terms of Service</a></li>
+            <li><a href="/support#security">Data Security &amp; Compliance</a></li>
+            <li><a href="/manage-booking">Find Reservation by PNR</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Bottom Sub-Footer -->
+      <div class="footer-bottom-bar">
+        <div class="footer-copy-text">
+          &copy; 2026 <strong>FLY Aviation &amp; Travel</strong>. All rights reserved. Built with Python Flask, HTML5,
+          CSS3 &amp; Vanilla JavaScript.
+        </div>
+        <div class="footer-dev-text">
+          Engineering Author: <strong>mahin1710</strong> &bull; Version 1.0.0
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Notification Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Shared API Client & Site Shell Script -->
+  <script src="/js/api_client.js"></script>
+  <script src="/js/shell.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+
+</html>

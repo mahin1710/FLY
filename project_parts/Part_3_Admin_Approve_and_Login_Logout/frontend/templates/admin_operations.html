@@ -1,0 +1,468 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+
+{% block title %}Airline Operations Console — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'Admin Operations', 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section" id="adminConsoleApp" data-initial-tab="{{ admin_tab or 'dashboard' }}">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+    <div>
+      <h1 style="margin: 0; font-size: 1.55rem;">Airline Operations &amp; Inventory Console</h1>
+      <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.9rem;" id="adminScopeSubtitle">Verifying administrator permissions...</p>
+    </div>
+    <span class="fly-badge" id="adminRolePill">AUTHENTICATING</span>
+  </div>
+
+  <div id="adminAlert" class="fly-alert is-hidden" role="alert" style="margin-bottom: 16px;"></div>
+
+  <!-- Sub-Navigation Tabs -->
+  <nav style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px;" id="adminNavTabs" aria-label="Admin sections">
+    <a href="/admin" data-admin-tab="dashboard" class="fly-btn fly-btn-primary">Overview</a>
+    <a href="/admin/flights" data-admin-tab="flights" class="fly-btn fly-btn-outline">Flights</a>
+    <a href="/admin/bookings" data-admin-tab="bookings" class="fly-btn fly-btn-outline">Bookings</a>
+    <a href="/admin/cancellations" data-admin-tab="cancellations" class="fly-btn fly-btn-outline">Cancellation Requests</a>
+    <a href="/admin/refunds" data-admin-tab="refunds" class="fly-btn fly-btn-outline">Refund Management</a>
+    <a href="/admin/inventory" data-admin-tab="inventory" class="fly-btn fly-btn-outline">Seat Inventory</a>
+    <a href="/admin/audit-logs" data-admin-tab="audit-logs" class="fly-btn fly-btn-outline">Audit &amp; QR Logs</a>
+    <a href="/admin/emails" data-admin-tab="emails" class="fly-btn fly-btn-outline">Email Management</a>
+    <a href="/admin/settings" data-admin-tab="settings" class="fly-btn fly-btn-outline">Fee Policies, Baggage &amp; Promos</a>
+    <a href="/staff/scanner" class="fly-btn fly-btn-outline">Staff QR Scanner</a>
+  </nav>
+
+  <!-- TAB: DASHBOARD -->
+  <section class="admin-panel" data-panel="dashboard">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 22px;">
+      <div class="fly-card" style="padding: 16px;"><div style="font-size:0.76rem;color:var(--text-muted);">ACTIVE FLIGHTS</div><div id="admKpiFlights" style="font-size:1.55rem;font-weight:800;">0</div></div>
+      <div class="fly-card" style="padding: 16px;"><div style="font-size:0.76rem;color:var(--text-muted);">CONFIRMED BOOKINGS</div><div id="admKpiConfirmed" style="font-size:1.55rem;font-weight:800;color:#059669;">0</div></div>
+      <div class="fly-card" style="padding: 16px;"><div style="font-size:0.76rem;color:var(--text-muted);">ACTIVE SEAT LOCKS</div><div id="admKpiLocks" style="font-size:1.55rem;font-weight:800;color:#d97706;">0</div></div>
+      <div class="fly-card" style="padding: 16px;"><div style="font-size:0.76rem;color:var(--text-muted);">OCCUPANCY</div><div id="admKpiOcc" style="font-size:1.55rem;font-weight:800;">0%</div></div>
+      <div class="fly-card" style="padding: 16px;"><div style="font-size:0.76rem;color:var(--text-muted);">TOTAL REVENUE</div><div id="admKpiRev" style="font-size:1.35rem;font-weight:800;color:var(--accent-primary);">BDT 0</div></div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; overflow-x: auto;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Recent Scheduled Flights</h2>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Flight</th>
+            <th style="padding: 8px;">Route</th>
+            <th style="padding: 8px;">Departure</th>
+            <th style="padding: 8px;">Status</th>
+            <th style="padding: 8px;">Booked Seats</th>
+            <th style="padding: 8px;">Economy Fare</th>
+          </tr>
+        </thead>
+        <tbody id="admRecentFlightsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB: FLIGHTS CRUD -->
+  <section class="admin-panel is-hidden" data-panel="flights">
+    <div class="fly-card" style="padding: 20px; margin-bottom: 20px;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Schedule New Flight</h2>
+      <form id="createFlightForm" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end;">
+        <div class="fly-field is-hidden" id="cfAirlineField">
+          <label for="cfAirlineId" class="fly-label">Airline</label>
+          <select id="cfAirlineId" class="fly-select">
+            <option value="839">Biman Bangladesh (BG)</option>
+            <option value="371">US-Bangla Airlines (BS)</option>
+            <option value="396">Emirates (EK)</option>
+          </select>
+        </div>
+        <div class="fly-field"><label class="fly-label">Flight Number</label><input type="text" id="cfFlightNum" class="fly-input" placeholder="e.g. BG-215"></div>
+        <div class="fly-field"><label class="fly-label">From IATA *</label><input type="text" id="cfDepIata" class="fly-input" value="DAC" maxlength="3" required></div>
+        <div class="fly-field"><label class="fly-label">To IATA *</label><input type="text" id="cfArrIata" class="fly-input" value="CXB" maxlength="3" required></div>
+        <div class="fly-field"><label class="fly-label">Departure (UTC) *</label><input type="datetime-local" id="cfDepDt" class="fly-input" required></div>
+        <div class="fly-field"><label class="fly-label">Arrival (UTC) *</label><input type="datetime-local" id="cfArrDt" class="fly-input" required></div>
+        <div class="fly-field"><label class="fly-label">Aircraft</label><input type="text" id="cfAircraft" class="fly-input" value="Boeing 737-800"></div>
+        <div class="fly-field"><label class="fly-label">Economy Fare (BDT) *</label><input type="number" id="cfEconPrice" class="fly-input" value="4800" min="500" required></div>
+        <button type="submit" class="fly-btn fly-btn-primary" style="height: 42px;">Add Flight</button>
+      </form>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; overflow-x: auto;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Managed Airline Schedules</h2>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Flight</th>
+            <th style="padding: 8px;">Route</th>
+            <th style="padding: 8px;">Departure</th>
+            <th style="padding: 8px;">Booked / Locked</th>
+            <th style="padding: 8px;">Economy</th>
+            <th style="padding: 8px;">Status Control</th>
+            <th style="padding: 8px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admFlightsTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB: BOOKINGS & REFUNDS -->
+  <section class="admin-panel is-hidden" data-panel="bookings">
+    <div class="fly-card" style="padding: 20px; margin-bottom: 20px; overflow-x: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">Airline Reservations</h2>
+        <div style="display: flex; gap: 8px;">
+          <input type="text" id="admBookingSearchInput" class="fly-input" placeholder="Search PNR / Ref / User..." style="width: 240px;">
+          <button type="button" id="btnAdmBookingSearch" class="fly-btn fly-btn-outline">Filter</button>
+        </div>
+      </div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">PNR / Ref</th>
+            <th style="padding: 8px;">Passenger</th>
+            <th style="padding: 8px;">Flight</th>
+            <th style="padding: 8px;">Status</th>
+            <th style="padding: 8px;">Amount</th>
+            <th style="padding: 8px;">Created</th>
+          </tr>
+        </thead>
+        <tbody id="admBookingsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; overflow-x: auto;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Refund Queue</h2>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Booking / PNR</th>
+            <th style="padding: 8px;">User</th>
+            <th style="padding: 8px;">Reason</th>
+            <th style="padding: 8px;">Requested</th>
+            <th style="padding: 8px;">Status</th>
+            <th style="padding: 8px;">Decision</th>
+          </tr>
+        </thead>
+        <tbody id="admRefundsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB: CANCELLATION REQUESTS APPROVAL -->
+  <section class="admin-panel is-hidden" data-panel="cancellations">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px;">
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">PENDING APPROVAL</div><div id="canKpiPending" style="font-size:1.35rem;font-weight:800;color:#d97706;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">APPROVED / CANCELLED</div><div id="canKpiCancelled" style="font-size:1.35rem;font-weight:800;color:#059669;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">REJECTED</div><div id="canKpiRejected" style="font-size:1.35rem;font-weight:800;color:#dc2626;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">TOTAL REQUESTS</div><div id="canKpiTotal" style="font-size:1.35rem;font-weight:800;">0</div></div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; margin-bottom: 18px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">OTP-Verified Cancellation Approval Queue</h2>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <select id="admCancelStatusFilter" class="fly-input" style="width: auto;">
+            <option value="">All Statuses</option>
+            <option value="PENDING_ADMIN_APPROVAL" selected>Pending Approval</option>
+            <option value="APPROVED">Approved</option>
+            <option value="CANCELLATION_PROCESSING">Cancellation Processing</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="OTP_PENDING">OTP Pending</option>
+          </select>
+          <input type="text" id="admCancelSearch" class="fly-input" placeholder="Search Booking Ref, Ticket ID, Email or Name..." style="width: 260px;">
+          <button type="button" id="btnAdmCancelFilter" class="fly-btn fly-btn-primary">Filter</button>
+        </div>
+      </div>
+
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+          <thead>
+            <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+              <th style="padding: 8px;">Request ID / Submitted</th>
+              <th style="padding: 8px;">Booking / Ticket</th>
+              <th style="padding: 8px;">Customer</th>
+              <th style="padding: 8px;">Flight &amp; Departure</th>
+              <th style="padding: 8px;">Price / Refund Calc</th>
+              <th style="padding: 8px;">Reason / OTP</th>
+              <th style="padding: 8px;">Status</th>
+              <th style="padding: 8px;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="admCancelListBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="fly-card is-hidden" id="admCancelDetailCard" style="padding: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 style="margin: 0;" id="admCancelDetailTitle">Cancellation Request Inspector</h3>
+        <button type="button" class="fly-btn fly-btn-outline" id="btnCloseCancelDetail">Close</button>
+      </div>
+      <div id="admCancelDetailBody" style="display: flex; flex-direction: column; gap: 12px; font-size: 0.88rem;"></div>
+    </div>
+  </section>
+
+  <!-- TAB: COMPLETE REFUND MANAGEMENT (Part L) -->
+  <section class="admin-panel is-hidden" data-panel="refunds">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px;" id="admRefundKpis">
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">TOTAL REQUESTS</div><div id="rfKpiTotal" style="font-size:1.35rem;font-weight:800;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">PENDING SUPPLIER</div><div id="rfKpiPendingSup" style="font-size:1.35rem;font-weight:800;color:#d97706;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">PENDING GATEWAY</div><div id="rfKpiPendingGw" style="font-size:1.35rem;font-weight:800;color:#0284c7;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">COMPLETED</div><div id="rfKpiCompleted" style="font-size:1.35rem;font-weight:800;color:#059669;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">FAILED / RECONCILE</div><div id="rfKpiFailed" style="font-size:1.35rem;font-weight:800;color:#dc2626;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.72rem;color:var(--text-muted);">APPROVED / SETTLED</div><div id="rfKpiAmount" style="font-size:1.05rem;font-weight:800;">BDT 0</div></div>
+    </div>
+
+    <div class="fly-card" style="padding: 18px; margin-bottom: 18px;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; align-items: end;">
+        <div class="fly-field"><label class="fly-label">Search (Ref/PNR/Ticket/Email/Txn)</label><input type="text" id="rfSearchQ" class="fly-input" placeholder="RF-, PNR, ticket, email..."></div>
+        <div class="fly-field"><label class="fly-label">Status</label>
+          <select id="rfFilterStatus" class="fly-select">
+            <option value="">All Statuses</option>
+            <option value="APPROVAL_PENDING">APPROVAL_PENDING</option>
+            <option value="SUBMITTED_TO_SUPPLIER">SUBMITTED_TO_SUPPLIER</option>
+            <option value="SUPPLIER_APPROVED">SUPPLIER_APPROVED</option>
+            <option value="GATEWAY_REFUND_PENDING">GATEWAY_REFUND_PENDING</option>
+            <option value="GATEWAY_PROCESSING">GATEWAY_PROCESSING</option>
+            <option value="PARTIALLY_REFUNDED">PARTIALLY_REFUNDED</option>
+            <option value="REFUNDED">REFUNDED</option>
+            <option value="FAILED">FAILED</option>
+            <option value="RECONCILIATION_REQUIRED">RECONCILIATION_REQUIRED</option>
+          </select>
+        </div>
+        <div class="fly-field"><label class="fly-label">Payment Method</label>
+          <select id="rfFilterMethod" class="fly-select">
+            <option value="">All Methods</option>
+            <option value="CARD">Card / SSLCommerz</option>
+            <option value="BKASH">bKash</option>
+            <option value="NAGAD">Nagad</option>
+            <option value="BANK">Bank Transfer</option>
+            <option value="CASH">Cash / Manual</option>
+          </select>
+        </div>
+        <div class="fly-field"><label class="fly-label">Cancellation Type</label>
+          <select id="rfFilterType" class="fly-select">
+            <option value="">All Types</option>
+            <option value="VOLUNTARY">VOLUNTARY</option>
+            <option value="AIRLINE_INITIATED">AIRLINE_INITIATED</option>
+            <option value="SCHEDULE_CHANGE">SCHEDULE_CHANGE</option>
+            <option value="PARTIAL">PARTIAL</option>
+            <option value="NO_SHOW">NO_SHOW</option>
+            <option value="TICKETING_FAILURE">TICKETING_FAILURE</option>
+          </select>
+        </div>
+        <div class="fly-field"><label class="fly-label">Request Date</label><input type="date" id="rfFilterReqDate" class="fly-input"></div>
+        <button type="button" id="btnAdmRefundFilter" class="fly-btn fly-btn-primary" style="height: 42px;">Apply Filters</button>
+      </div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; margin-bottom: 18px; overflow-x: auto;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Refund Requests</h2>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Refund Ref</th>
+            <th style="padding: 8px;">PNR / Booking / Ticket</th>
+            <th style="padding: 8px;">Passenger &amp; Type</th>
+            <th style="padding: 8px;">Method</th>
+            <th style="padding: 8px;">Approved / Settled</th>
+            <th style="padding: 8px;">Status</th>
+            <th style="padding: 8px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admRefundListBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Detail & Manual / Reconcile Inspector -->
+    <div id="admRefundDetailCard" class="fly-card is-hidden" style="padding: 20px; margin-bottom: 18px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <h3 style="margin:0;" id="admRfDetailTitle">Refund Details</h3>
+        <button type="button" id="btnCloseRfDetail" class="fly-btn fly-btn-outline" style="padding:4px 10px;font-size:0.8rem;">Close</button>
+      </div>
+      <div id="admRfDetailBody" style="display:grid;gap:14px;font-size:0.88rem;"></div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Refund Aging &amp; Financial Reports</h2>
+      <div id="admRefundReportsBox" style="display: grid; gap: 12px; font-size: 0.88rem;">Loading reports...</div>
+    </div>
+  </section>
+
+  <!-- TAB: INVENTORY -->
+  <section class="admin-panel is-hidden" data-panel="inventory">
+    <div class="fly-card" style="padding: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">Live Seat Inventory Inspector</h2>
+        <select id="admInventoryFlightSelect" class="fly-select" style="width: auto; min-width: 280px;"></select>
+      </div>
+      <div id="admInventorySummary" style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;"></div>
+      <div id="admInventoryGrid" class="cabin-fuselage"></div>
+    </div>
+  </section>
+
+  <!-- TAB: AUDIT LOGS -->
+  <section class="admin-panel is-hidden" data-panel="audit-logs">
+    <div class="fly-card" style="padding: 20px; overflow-x: auto; margin-bottom: 20px;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Concurrency Locks, Payments &amp; Admin Audit Trail</h2>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Time (UTC)</th>
+            <th style="padding: 8px;">Event</th>
+            <th style="padding: 8px;">Result</th>
+            <th style="padding: 8px;">Ref / Flight</th>
+            <th style="padding: 8px;">Details</th>
+          </tr>
+        </thead>
+        <tbody id="admAuditLogsBody"></tbody>
+      </table>
+    </div>
+    <div class="fly-card" style="padding: 20px; overflow-x: auto;">
+      <h2 style="margin: 0 0 12px; font-size: 1.1rem;">QR Verification &amp; Staff Check-In Scan History</h2>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Scanned At (UTC)</th>
+            <th style="padding: 8px;">Ticket / PNR</th>
+            <th style="padding: 8px;">Result</th>
+            <th style="padding: 8px;">Source</th>
+            <th style="padding: 8px;">Check-In</th>
+          </tr>
+        </thead>
+        <tbody id="admQrScansBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB: SETTINGS -->
+  <section class="admin-panel is-hidden" data-panel="settings">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+      <div class="fly-card" style="padding: 20px;">
+        <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Versioned FLY Service Fee Policy</h2>
+        <form id="admFeePolicyForm" style="display: grid; gap: 10px; margin-bottom: 16px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="fly-field"><label class="fly-label">Version Label</label><input type="text" id="fpVersion" class="fly-input" placeholder="e.g. FLY-POL-V2" required></div>
+            <div class="fly-field"><label class="fly-label">Policy Name</label><input type="text" id="fpName" class="fly-input" placeholder="2026 Fee Schedule" required></div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="fly-field"><label class="fly-label">Booking Fee (BDT)</label><input type="number" id="fpBookFee" class="fly-input" value="0" min="0"></div>
+            <div class="fly-field"><label class="fly-label">Cancel Service Fee (BDT)</label><input type="number" id="fpCancelFee" class="fly-input" value="350" min="0"></div>
+          </div>
+          <div class="fly-field"><label class="fly-label">Legal / Compliance Disclosure Notes</label><input type="text" id="fpNotes" class="fly-input" value="Waived on airline-initiated disruptions and ticketing errors."></div>
+          <button type="submit" class="fly-btn fly-btn-primary">Publish New Policy Version</button>
+        </form>
+        <div id="admFeePoliciesList" style="display: grid; gap: 8px; font-size: 0.85rem;"></div>
+      </div>
+      <div class="fly-card" style="padding: 20px;">
+        <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Configure Baggage Policy</h2>
+        <form id="admBaggageForm" style="display: grid; gap: 12px;">
+          <div class="fly-field">
+            <label class="fly-label">Route Scope</label>
+            <select id="bpScope" class="fly-select">
+              <option value="DOMESTIC">DOMESTIC (Default 23 kg)</option>
+              <option value="INTERNATIONAL">INTERNATIONAL (Default 40 kg)</option>
+            </select>
+          </div>
+          <div class="fly-field"><label class="fly-label">Included Checked Weight (kg)</label><input type="number" id="bpKg" class="fly-input" value="23" min="0" max="60"></div>
+          <div class="fly-field"><label class="fly-label">Extra Baggage Fee per kg (BDT)</label><input type="number" id="bpPerKg" class="fly-input" value="120" min="0"></div>
+          <button type="submit" class="fly-btn fly-btn-primary">Update Baggage Policy</button>
+        </form>
+      </div>
+      <div class="fly-card" style="padding: 20px;">
+        <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Create Promo Code</h2>
+        <form id="admPromoForm" style="display: grid; gap: 10px; margin-bottom: 18px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="fly-field"><label class="fly-label">Code</label><input type="text" id="prCode" class="fly-input" placeholder="EID20" required></div>
+            <div class="fly-field"><label class="fly-label">Type</label><select id="prType" class="fly-select"><option value="PERCENT">PERCENT (%)</option><option value="FIXED">FIXED (BDT)</option></select></div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="fly-field"><label class="fly-label">Value</label><input type="number" id="prVal" class="fly-input" value="15" min="1" required></div>
+            <div class="fly-field"><label class="fly-label">Min Fare (BDT)</label><input type="number" id="prMinFare" class="fly-input" value="3000" min="0"></div>
+          </div>
+          <button type="submit" class="fly-btn fly-btn-primary">Create Promo Code</button>
+        </form>
+        <h3 style="margin: 0 0 10px; font-size: 1rem;">Active Policies &amp; Promo Codes</h3>
+        <div id="admSettingsOverview" style="display: grid; gap: 10px; font-size: 0.88rem;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: EMAIL MANAGEMENT (BREVO SMTP LOGS, DIAGNOSTICS & RETRY) -->
+  <section class="admin-panel is-hidden" data-panel="emails">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px;">
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">TOTAL LOGGED</div><div id="admEmailTotal" style="font-size:1.5rem;font-weight:800;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">SENT</div><div id="admEmailSent" style="font-size:1.5rem;font-weight:800;color:#059669;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">FAILED</div><div id="admEmailFailed" style="font-size:1.5rem;font-weight:800;color:#dc2626;">0</div></div>
+      <div class="fly-card" style="padding: 14px;"><div style="font-size:0.75rem;color:var(--text-muted);">PENDING</div><div id="admEmailPending" style="font-size:1.5rem;font-weight:800;color:#d97706;">0</div></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 18px;">
+      <div class="fly-card" style="padding: 18px;">
+        <h2 style="margin: 0 0 8px; font-size: 1.05rem;">Brevo SMTP Transport Status</h2>
+        <div id="admSmtpStatusBox" style="font-size: 0.88rem; color: var(--text-muted);">Loading transport metadata...</div>
+      </div>
+      <div class="fly-card" style="padding: 18px;">
+        <h2 style="margin: 0 0 8px; font-size: 1.05rem;">Send Diagnostic Test Email</h2>
+        <form id="admTestEmailForm" style="display: grid; gap: 10px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <input type="email" id="admTestEmailRecipient" class="fly-input" placeholder="recipient@example.com" required>
+            <input type="text" id="admTestEmailNote" class="fly-input" placeholder="Optional diagnostic note">
+          </div>
+          <button type="submit" id="btnAdmSendTestEmail" class="fly-btn fly-btn-primary">Send Test Email</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="fly-card" style="padding: 20px; overflow-x: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">Transactional Email History</h2>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <input type="text" id="admEmailSearch" class="fly-input" placeholder="Search PNR, Ref, or Email..." style="width: 220px;">
+          <select id="admEmailTypeFilter" class="fly-select">
+            <option value="">All Email Types</option>
+          </select>
+          <select id="admEmailStatusFilter" class="fly-select">
+            <option value="">All Statuses</option>
+            <option value="SENT">SENT</option>
+            <option value="FAILED">FAILED</option>
+            <option value="PENDING">PENDING</option>
+            <option value="PROCESSING">PROCESSING</option>
+          </select>
+          <button type="button" id="btnAdmEmailFilter" class="fly-btn fly-btn-outline">Apply</button>
+        </div>
+      </div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
+            <th style="padding: 8px;">Timestamp</th>
+            <th style="padding: 8px;">Type</th>
+            <th style="padding: 8px;">Recipient</th>
+            <th style="padding: 8px;">PNR / Ref</th>
+            <th style="padding: 8px;">Attach</th>
+            <th style="padding: 8px;">Status</th>
+            <th style="padding: 8px;">Attempts</th>
+            <th style="padding: 8px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admEmailsBody"></tbody>
+      </table>
+    </div>
+
+    <div id="admEmailDetailCard" class="fly-card is-hidden" style="padding: 20px; margin-top: 18px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:1.05rem;">Email Delivery Detail <span id="admEmailDetailId" class="fly-badge"></span></h3>
+        <button type="button" id="btnCloseEmailDetail" class="fly-btn fly-btn-outline" style="padding:4px 10px;">Close</button>
+      </div>
+      <div id="admEmailDetailContent" style="font-size:0.88rem;"></div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/admin_console.js"></script>
+{% endblock %}

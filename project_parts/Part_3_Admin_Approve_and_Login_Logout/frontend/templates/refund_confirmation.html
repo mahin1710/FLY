@@ -1,0 +1,37 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #065F46;">Refund Confirmed &amp; Settled</h1>
+<p style="margin: 0 0 18px 0; color: #334155;">
+  Hello {{ passenger_name }}, your refund for booking <strong>{{ booking_reference }}</strong> has been confirmed and settled.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; margin-bottom: 18px; font-size: 14px;">
+  <tr>
+    <td style="padding: 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr><td style="padding: 5px 0; color: #475569;">Booking Reference</td><td align="right" style="padding: 5px 0; font-weight: 700;">{{ booking_reference }}{% if pnr_code %} (PNR: {{ pnr_code }}){% endif %}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Original Transaction ID</td><td align="right" style="padding: 5px 0; font-family: monospace;">{{ original_transaction_id }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Refund Reference / ID</td><td align="right" style="padding: 5px 0; font-family: monospace; font-weight: 700;">{{ refund_transaction_id }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Original Paid Amount</td><td align="right" style="padding: 5px 0;">{{ original_paid_formatted }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Cancellation Charges</td><td align="right" style="padding: 5px 0;">{{ cancellation_fee_formatted }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Refund Method</td><td align="right" style="padding: 5px 0; font-weight: 600;">{{ refund_method }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Refund Date</td><td align="right" style="padding: 5px 0;">{{ refund_date }}</td></tr>
+        <tr><td style="padding: 5px 0; color: #475569;">Refund Status</td><td align="right" style="padding: 5px 0; font-weight: 700; color: #059669;">{{ refund_status }}</td></tr>
+        <tr><td style="padding: 8px 0 0; border-top: 1px solid #A7F3D0; font-weight: 700; color: #065F46;">Confirmed Refund Amount</td><td align="right" style="padding: 8px 0 0; border-top: 1px solid #A7F3D0; font-size: 16px; font-weight: 800; color: #059669;">{{ refund_amount_formatted }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<p style="margin: 0 0 16px 0; font-size: 13px; color: #475569;">
+  Depending on your bank or payment provider, settled funds typically reflect on your statement within 3&ndash;7 business days.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#059669" style="border-radius: 8px;">
+      <a href="{{ view_booking_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">View Booking History</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

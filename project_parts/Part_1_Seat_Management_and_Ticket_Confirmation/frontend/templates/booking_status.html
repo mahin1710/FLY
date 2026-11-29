@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+
+{% block title %}Booking Status — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'My Bookings', 'url': '/my-bookings'},
+    {'label': 'Booking Status', 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section" id="statusApp" data-ref="{{ reference }}">
+  <div id="statusAlert" class="fly-alert is-hidden" role="alert" style="margin-bottom: 16px;"></div>
+
+  <div class="fly-card" style="padding: 28px; max-width: 760px; margin: 16px auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+      <div>
+        <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Reservation Reference</div>
+        <h1 style="margin: 2px 0 0; font-size: 1.45rem; font-family: var(--font-mono);">{{ reference }}</h1>
+      </div>
+      <span id="statusBadge" class="fly-badge">Checking...</span>
+    </div>
+
+    <div id="statusDetails" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
+      <p style="color: var(--text-muted);">Loading reservation status...</p>
+    </div>
+
+    <div id="statusFareBreakdown" class="is-hidden" style="padding: 16px 0; border-bottom: 1px solid var(--border-subtle);">
+      <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; margin-bottom: 8px;">Passenger &amp; Infant Fare Breakdown</div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem;">
+          <thead>
+            <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
+              <th style="padding: 4px;">Passenger</th>
+              <th style="padding: 4px;">Travel Type</th>
+              <th style="padding: 4px;">Seat / Class</th>
+              <th style="padding: 4px; text-align: right;">Ticket Fare</th>
+              <th style="padding: 4px; text-align: right;">Lap Fee</th>
+              <th style="padding: 4px; text-align: right;">Amount</th>
+            </tr>
+          </thead>
+          <tbody id="statusFareBody"></tbody>
+        </table>
+      </div>
+      <div id="statusFareTotals" style="margin-top: 8px; font-size: 0.82rem; color: var(--text-secondary);"></div>
+    </div>
+
+    <div id="statusActions" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px;">
+      <a href="/my-bookings" class="fly-btn fly-btn-outline">Back to My Bookings</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(async function () {
+  const ref = document.getElementById('statusApp').getAttribute('data-ref');
+  const alertEl = document.getElementById('statusAlert');
+  const badgeEl = document.getElementById('statusBadge');
+  const detailsEl = document.getElementById('statusDetails');
+  const actionsEl = document.getElementById('statusActions');
+  const esc = s => window.FlyApi.escapeHtml(s);
+
+  if (!window.FlyApi.getToken()) {
+    window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+    return;
+  }
+
+  try {
+    const b = await window.FlyApi.get('/api/bookings/' + encodeURIComponent(ref));
+    badgeEl.textContent = b.status;
+    badgeEl.className = 'fly-badge ' + (b.status === 'CONFIRMED' ? 'fly-badge-success' : (b.status === 'PENDING_PAYMENT' ? 'fly-badge-warning' : 'fly-badge-danger'));
+
+    detailsEl.innerHTML = `
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">Airline &amp; Flight</div><strong>${esc(b.airlineName)} (${esc(b.flight_number || ('FL-' + b.flightId))})</strong></div>
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">Route</div><strong>${esc(b.depCity)} (${esc(b.depIATA)}) ➔ ${esc(b.arrCity)} (${esc(b.arrIATA)})</strong></div>
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">Departure</div><strong>${esc(b.dep_datetime)}</strong></div>
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">Seat(s)</div><strong>${esc(b.cabin_class)} • ${esc(b.seatNumbers || '--')}</strong></div>
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">PNR Code</div><strong>${esc(b.pnr_code || 'Pending Payment')}</strong></div>
+      <div><div style="font-size:0.75rem;color:var(--text-muted);">Total Amount</div><strong>৳${Math.round(Number(b.total_amount || 0)).toLocaleString('en-US')}</strong></div>
+    `;
+
+    const fb = b.fareBreakdown || {};
+    const pfList = fb.passengerFares || [];
+    const fbWrap = document.getElementById('statusFareBreakdown');
+    const fbBody = document.getElementById('statusFareBody');
+    const fbTotals = document.getElementById('statusFareTotals');
+    const fmtTaka = v => '৳' + Math.round(Number(v || 0)).toLocaleString('en-US');
+    if (fbWrap && fbBody && pfList.length) {
+      fbWrap.classList.remove('is-hidden');
+      fbBody.innerHTML = pfList.map(pf => {
+        const isLap = (pf.passengerType === 'infant' && !pf.hasOwnSeat);
+        const seatTxt = isLap ? 'Lap Infant – No Separate Seat' : `${esc(pf.seatCode)} (${esc(pf.seatClass)})`;
+        const ticketTxt = isLap ? '৳0' : `${fmtTaka(pf.ticketFare)} (${pf.fareRatePct}%)`;
+        const lapTxt = isLap ? `${fmtTaka(pf.lapFee)} (${pf.lapFeePct || 10}%)` : '৳0';
+        return `
+          <tr style="border-bottom:1px solid var(--border-subtle);">
+            <td style="padding:4px;"><strong>${esc(pf.label)}</strong></td>
+            <td style="padding:4px;">${esc(pf.travelType || (isLap ? 'Lap Infant' : 'Seat'))}</td>
+            <td style="padding:4px;">${seatTxt}</td>
+            <td style="padding:4px;text-align:right;">${ticketTxt}</td>
+            <td style="padding:4px;text-align:right;">${lapTxt}</td>
+            <td style="padding:4px;text-align:right;font-weight:700;">${fmtTaka(pf.finalFare)}</td>
+          </tr>`;
+      }).join('');
+      if (fbTotals) {
+        fbTotals.innerHTML = `Adult Total: <strong>${fmtTaka(fb.adultTotal || 0)}</strong> &bull; Child Total: <strong>${fmtTaka(fb.childTotal || 0)}</strong> &bull; Infant Seat (50%): <strong>${fmtTaka(fb.infantSeatTotal || 0)}</strong> &bull; Infant Lap Fee (10%): <strong>${fmtTaka(fb.lapFeeTotal || 0)}</strong> &bull; Seat Fees: <strong>${fmtTaka(fb.seatSelectionFees || fb.seatUpgradeFee || 0)}</strong> &bull; Taxes &amp; Charges: <strong>${fmtTaka(fb.taxesAndCharges || ((fb.taxes || 0) + (fb.airlineCharges || 0)))}</strong> &bull; Grand Total: <strong>${fmtTaka(b.total_amount || fb.totalPayable || 0)}</strong>`;
+      }
+    }
+
+    let extraBtns = '';
+    if (b.status === 'CONFIRMED' || b.status === 'PARTIALLY_CANCELLED') {
+      extraBtns += `<a href="/ticket/${encodeURIComponent(b.pnr_code || b.booking_reference)}" class="fly-btn fly-btn-primary">View E-Ticket &amp; QR</a>`;
+      extraBtns += `<a href="/api/tickets/${encodeURIComponent(b.pnr_code || b.booking_reference)}/pdf" class="fly-btn fly-btn-outline">Download PDF</a>`;
+      extraBtns += `<a href="/cancel-booking/${encodeURIComponent(b.booking_reference)}" class="fly-btn fly-btn-danger">Cancel &amp; Refund Preview</a>`;
+    } else if (b.status === 'PENDING_PAYMENT' || b.status === 'TICKETING_PENDING') {
+      if (b.status === 'PENDING_PAYMENT') {
+        extraBtns += `<a href="/checkout?ref=${encodeURIComponent(b.booking_reference)}" class="fly-btn fly-btn-primary">Complete Checkout</a>`;
+      }
+      extraBtns += `<a href="/cancel-booking/${encodeURIComponent(b.booking_reference)}" class="fly-btn fly-btn-danger">Cancel Before Issuance</a>`;
+    } else if (b.status === 'CANCELLED' || b.status === 'REFUNDED') {
+      extraBtns += `<a href="/refunds/track/${encodeURIComponent(b.booking_reference)}" class="fly-btn fly-btn-primary">Track Refund Status</a>`;
+    }
+    actionsEl.innerHTML = extraBtns + actionsEl.innerHTML;
+  } catch (err) {
+    alertEl.textContent = err.message || 'Unable to load booking status.';
+    alertEl.className = 'fly-alert fly-alert-danger';
+    alertEl.classList.remove('is-hidden');
+  }
+})();
+</script>
+{% endblock %}

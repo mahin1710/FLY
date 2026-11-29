@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+
+{% block title %}E-Ticket {{ pnr }} — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'My Bookings', 'url': '/my-bookings'},
+    {'label': 'E-Ticket ' ~ pnr, 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section" id="ticketApp" data-pnr="{{ pnr }}">
+  <div id="ticketAlert" class="fly-alert is-hidden" role="alert" style="margin-bottom: 16px;"></div>
+
+  <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+    <div>
+      <h1 style="margin: 0; font-size: 1.5rem;">Official FLY Electronic Ticket &amp; Itinerary</h1>
+      <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.9rem;">
+        Issued E-Ticket document (distinct from an airline airport boarding pass). Keep government photo ID ready at airport check-in.
+      </p>
+    </div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <button type="button" id="btnPrintTicket" class="fly-btn fly-btn-outline">Print E-Ticket</button>
+      <a id="btnDownloadPdf" href="/api/tickets/{{ pnr }}/pdf" class="fly-btn fly-btn-primary">Download PDF</a>
+      <a id="btnDownloadAllPdf" href="/api/tickets/{{ pnr }}/pdf?all=1" class="fly-btn fly-btn-outline is-hidden">Download All Tickets</a>
+      <a id="btnActionRefund" href="/my-bookings" class="fly-btn fly-btn-outline">Manage / Cancel</a>
+      <a href="/my-bookings" class="fly-btn fly-btn-outline">My Bookings</a>
+    </div>
+  </div>
+
+  <!-- Per-passenger selector when multiple passenger tickets exist -->
+  <div id="multiTicketSelectorWrap" class="no-print is-hidden" style="margin-bottom: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+    <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted);">Passenger Tickets:</span>
+    <div id="multiTicketTabs" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+  </div>
+
+  <article class="ticket-pass" id="ticketPassCard">
+    <div class="ticket-pass-header">
+      <div>
+        <div style="font-size: 0.75rem; opacity: 0.85; letter-spacing: 0.08em; text-transform: uppercase;">
+          <span id="tAirlineName">FLY Airline</span>
+          <span id="tTestBadge" class="fly-badge fly-badge-warning is-hidden" style="margin-left: 8px;">TEST FIXTURE</span>
+        </div>
+        <div style="font-size: 1.45rem; font-weight: 800; margin-top: 2px;" id="tRouteHeadline">Loading ticket...</div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 0.72rem; opacity: 0.8; text-transform: uppercase;">PNR Record Locator</div>
+        <div style="font-size: 1.55rem; font-weight: 800; font-family: var(--font-mono); letter-spacing: 0.08em;" id="tPnrCode">{{ pnr }}</div>
+      </div>
+    </div>
+
+    <div style="padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 240px); gap: 24px; align-items: start;">
+      <div style="display: grid; gap: 18px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 16px;">
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Ticket Holder</div>
+            <strong id="tPassengerName">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Actual E-Ticket No.</div>
+            <strong id="tTicketNumber" style="font-family: var(--font-mono);">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Flight Number</div>
+            <strong id="tFlightNumber">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Ticket Status</div>
+            <span class="fly-badge fly-badge-success" id="tStatusBadge">--</span>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Departure</div>
+            <strong id="tDeparture">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Arrival</div>
+            <strong id="tArrival">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Cabin &amp; Seat(s)</div>
+            <strong id="tSeats">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Baggage Allowance</div>
+            <strong id="tBaggage">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Booking Reference</div>
+            <strong id="tBookingRef" style="font-family: var(--font-mono);">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Ticket Issue Date (UTC)</div>
+            <strong id="tIssuedAt">--</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Total Paid</div>
+            <strong id="tTotalPaid" style="color: var(--accent-primary);">--</strong>
+          </div>
+        </div>
+
+        <!-- Flight Segments & Coupon Status -->
+        <div style="border-top: 1px solid var(--border-subtle); padding-top: 14px;">
+          <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; margin-bottom: 8px;">Itinerary Segments</div>
+          <div id="tSegmentsList" style="display: grid; gap: 8px; font-size: 0.88rem;"></div>
+        </div>
+
+        <!-- Passenger & Seat Fare Breakdown -->
+        <div id="tFareBreakdownSection" class="is-hidden" style="border-top: 1px solid var(--border-subtle); padding-top: 14px;">
+          <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; margin-bottom: 8px;">Passenger &amp; Seat Fare Breakdown</div>
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+              <thead>
+                <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left; color: var(--text-muted);">
+                  <th style="padding: 4px;">Passenger</th>
+                  <th style="padding: 4px;">Travel Type</th>
+                  <th style="padding: 4px;">Seat / Class</th>
+                  <th style="padding: 4px; text-align: right;">Base Fare</th>
+                  <th style="padding: 4px; text-align: right;">Ticket Fare</th>
+                  <th style="padding: 4px; text-align: right;">Lap Fee</th>
+                  <th style="padding: 4px; text-align: right;">Seat Fee</th>
+                  <th style="padding: 4px; text-align: right;">Amount</th>
+                </tr>
+              </thead>
+              <tbody id="tFareBreakdownBody"></tbody>
+            </table>
+          </div>
+          <div id="tFareTotalsLine" style="margin-top: 8px; font-size: 0.8rem; color: var(--text-secondary);"></div>
+        </div>
+
+        <!-- Notification & Support Footer -->
+        <div style="border-top: 1px solid var(--border-subtle); padding-top: 12px; font-size: 0.82rem; color: var(--text-muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;">
+          <span>Support: <strong>+880-9612-359359</strong> &bull; support@fly-booking.com</span>
+          <span id="tNotifSummary">Notification channel logged</span>
+        </div>
+      </div>
+
+      <!-- Scannable LAN / Production Verification QR Column -->
+      <div style="text-align: center; padding: 16px; border: 1px solid var(--border-subtle); border-radius: 14px; background: #ffffff; color: #0f172a;">
+        <div id="tQrBox" style="width: 196px; height: 196px; margin: 0 auto; display: flex; align-items: center; justify-content: center;">QR</div>
+        <div style="font-size: 0.8rem; font-weight: 700; margin-top: 10px; color: #0f172a;">Scan this QR code to verify your FLY ticket.</div>
+        <div id="tVerifyUrlText" style="margin-top: 6px; font-size: 0.68rem; color: #475569; word-break: break-all; font-family: var(--font-mono);"></div>
+        <div class="no-print" style="display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap;">
+          <a id="tVerifyLink" href="#" class="fly-btn fly-btn-outline" style="padding: 5px 10px; font-size: 0.75rem;">Open Verify Page</a>
+          <a id="tQrPngLink" href="#" class="fly-btn fly-btn-outline" style="padding: 5px 10px; font-size: 0.75rem;" download>QR PNG</a>
+        </div>
+      </div>
+    </div>
+  </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(async function () {
+  const root = document.getElementById('ticketApp');
+  const pnr = root.getAttribute('data-pnr');
+  const alertEl = document.getElementById('ticketAlert');
+  const esc = s => window.FlyApi.escapeHtml(s);
+  let baseData = null;
+
+  function showErr(msg) {
+    alertEl.textContent = msg;
+    alertEl.className = 'fly-alert fly-alert-danger';
+    alertEl.classList.remove('is-hidden');
+  }
+
+  document.getElementById('btnPrintTicket').addEventListener('click', () => window.print());
+
+  if (!window.FlyApi.getToken()) {
+    window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+    return;
+  }
+
+  function renderSelectedTicket(subTicket) {
+    const t = baseData;
+    const item = subTicket || (t.tickets && t.tickets[0]) || t;
+    const stateStr = String(item.issuanceState || item.ticketStatus || t.status || 'ISSUED').toUpperCase();
+
+    document.getElementById('tAirlineName').textContent = (t.airlineName || 'FLY Airline') + ' (' + (t.airlineIATA || 'FL') + ')';
+    document.getElementById('tTestBadge').classList.toggle('is-hidden', !t.isTestTicket);
+    document.getElementById('tRouteHeadline').textContent = `${t.depCity} (${t.depIATA}) ➔ ${t.arrCity} (${t.arrIATA})`;
+    document.getElementById('tPnrCode').textContent = t.pnrCode || pnr;
+    document.getElementById('tPassengerName').textContent = item.passengerName || t.passengerName || 'Passenger';
+    document.getElementById('tTicketNumber').textContent = item.ticketNumber || t.ticketNumber || 'PENDING';
+    document.getElementById('tFlightNumber').textContent = t.flightNumber || ('FL-' + t.flightId);
+
+    const st = document.getElementById('tStatusBadge');
+    st.textContent = stateStr;
+    st.className = 'fly-badge ' + (
+      stateStr === 'ISSUED' ? 'fly-badge-success' :
+      (stateStr === 'CANCELLED' || stateStr === 'REFUNDED' ? 'fly-badge-danger' : 'fly-badge-warning')
+    );
+
+    document.getElementById('tDeparture').textContent = t.depDateTime || '--';
+    document.getElementById('tArrival').textContent = t.arrDateTime || '--';
+    document.getElementById('tSeats').textContent = `${item.cabinClass || t.seatClass || 'Economy'} • ${item.seatCodes || t.seatNumbers || '--'}`;
+    document.getElementById('tBaggage').textContent = item.baggageAllowance || t.baggageAllowance || '23 kg Checked';
+    document.getElementById('tBookingRef').textContent = t.bookingReference || '--';
+    document.getElementById('tIssuedAt').textContent = item.issuedAt || t.issuedAt || 'Pending';
+    document.getElementById('tTotalPaid').textContent = window.FlyApi.formatBDT(t.totalAmount || 0);
+
+    const segs = item.segments || t.segments || [];
+    document.getElementById('tSegmentsList').innerHTML = segs.map((s, idx) => `
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;">
+        <span><strong>Seg ${idx + 1}:</strong> ${esc(s.origin_iata)} ➔ ${esc(s.dest_iata)} &bull; ${esc(s.dep_datetime)}</span>
+        <span class="fly-badge">${esc(s.coupon_status || 'OPEN')} &bull; Seat ${esc(s.seat_code || '--')}</span>
+      </div>
+    `).join('') || '<div style="color:var(--text-muted);">Direct single-segment itinerary</div>';
+
+    const qrBox = document.getElementById('tQrBox');
+    const vLink = document.getElementById('tVerifyLink');
+    const pngLink = document.getElementById('tQrPngLink');
+    const vUrlEl = document.getElementById('tVerifyUrlText');
+
+    if (item.qrSvg && item.verifyUrl) {
+      qrBox.innerHTML = item.qrSvg;
+      vUrlEl.textContent = item.verifyUrl;
+      vLink.href = '/ticket/verify/' + encodeURIComponent(item.verificationToken);
+      vLink.classList.remove('is-hidden');
+      pngLink.href = `/api/tickets/${encodeURIComponent(t.pnrCode || t.bookingReference)}/qr.png?ticketId=${encodeURIComponent(item.ticketId || '')}&vtoken=${encodeURIComponent(item.verificationToken || '')}`;
+      pngLink.classList.remove('is-hidden');
+    } else {
+      qrBox.innerHTML = `<div style="padding:14px;font-size:0.82rem;color:#b91c1c;background:#fef2f2;border-radius:10px;border:1px solid #fecaca;">QR Disabled (${esc(stateStr)})</div>`;
+      vUrlEl.textContent = 'No active QR verification token.';
+      vLink.classList.add('is-hidden');
+      pngLink.classList.add('is-hidden');
+    }
+
+    const pdfBtn = document.getElementById('btnDownloadPdf');
+    pdfBtn.href = `/api/tickets/${encodeURIComponent(t.pnrCode || t.bookingReference)}/pdf?ticketId=${encodeURIComponent(item.ticketId || '')}&vtoken=${encodeURIComponent(item.verificationToken || '')}`;
+
+    const actBtn = document.getElementById('btnActionRefund');
+    if (String(t.status || '').toUpperCase() === 'CONFIRMED' || String(t.status || '').toUpperCase() === 'PARTIALLY_CANCELLED') {
+      actBtn.href = '/cancel-booking/' + encodeURIComponent(t.bookingReference);
+      actBtn.textContent = 'Cancel & Refund Quote';
+    } else {
+      actBtn.href = '/refunds/track/' + encodeURIComponent(t.bookingReference);
+      actBtn.textContent = 'Track Refund Status';
+    }
+
+    if (Array.isArray(t.notifications) && t.notifications.length) {
+      document.getElementById('tNotifSummary').textContent = `Dispatched: ${t.notifications[0].subject} (${t.notifications[0].status})`;
+    }
+
+    const fb = t.fareBreakdown || {};
+    const pfList = fb.passengerFares || [];
+    const fbSec = document.getElementById('tFareBreakdownSection');
+    const fbBody = document.getElementById('tFareBreakdownBody');
+    const fbTotals = document.getElementById('tFareTotalsLine');
+    const fmtTaka = v => '৳' + Math.round(Number(v || 0)).toLocaleString('en-US');
+    if (fbSec && fbBody && pfList.length) {
+      fbSec.classList.remove('is-hidden');
+      fbBody.innerHTML = pfList.map(pf => {
+        const isLap = (pf.passengerType === 'infant' && !pf.hasOwnSeat);
+        const seatTxt = isLap ? 'Not Assigned' : `${esc(pf.seatCode)} (${esc(pf.seatClass)})`;
+        const ticketTxt = isLap ? '৳0' : `${fmtTaka(pf.ticketFare)} (${pf.fareRatePct}%)`;
+        const lapTxt = isLap ? `${fmtTaka(pf.lapFee)} (${pf.lapFeePct || 10}%)` : '৳0';
+        return `
+        <tr style="border-bottom:1px solid var(--border-subtle);">
+          <td style="padding:4px;"><strong>${esc(pf.label)}</strong></td>
+          <td style="padding:4px;">${esc(pf.travelType || (isLap ? 'Lap Infant' : 'Seat'))}</td>
+          <td style="padding:4px;">${seatTxt}</td>
+          <td style="padding:4px;text-align:right;">${fmtTaka(pf.baseFare)}</td>
+          <td style="padding:4px;text-align:right;">${ticketTxt}</td>
+          <td style="padding:4px;text-align:right;">${lapTxt}</td>
+          <td style="padding:4px;text-align:right;">${fmtTaka(pf.seatSelectionFee)}</td>
+          <td style="padding:4px;text-align:right;font-weight:700;">${fmtTaka(pf.finalFare)}</td>
+        </tr>`;
+      }).join('');
+      if (fbTotals) {
+        fbTotals.innerHTML = `Adult Total: <strong>${fmtTaka(fb.adultTotal || 0)}</strong> &bull; Child Total: <strong>${fmtTaka(fb.childTotal || 0)}</strong> &bull; Infant Seat (50%): <strong>${fmtTaka(fb.infantSeatTotal || 0)}</strong> &bull; Infant Lap Fee (10%): <strong>${fmtTaka(fb.lapFeeTotal || 0)}</strong> &bull; Seat Fees: <strong>${fmtTaka(fb.seatSelectionFees || fb.seatUpgradeFee || 0)}</strong> &bull; Taxes &amp; Charges: <strong>${fmtTaka(fb.taxesAndCharges || ((fb.taxes || 0) + (fb.airlineCharges || 0)))}</strong> &bull; Grand Total: <strong>${fmtTaka(t.totalAmount || fb.totalPayable || 0)}</strong>`;
+      }
+    }
+  }
+
+  try {
+    baseData = await window.FlyApi.get('/api/reservations/ticket/' + encodeURIComponent(pnr));
+    const list = baseData.tickets || [];
+    if (list.length > 1) {
+      const dlAllBtn = document.getElementById('btnDownloadAllPdf');
+      if (dlAllBtn) {
+        dlAllBtn.href = `/api/tickets/${encodeURIComponent(baseData.pnrCode || baseData.bookingReference)}/pdf?all=1`;
+        dlAllBtn.classList.remove('is-hidden');
+      }
+      const wrap = document.getElementById('multiTicketSelectorWrap');
+      const tabs = document.getElementById('multiTicketTabs');
+      wrap.classList.remove('is-hidden');
+      tabs.innerHTML = list.map((it, idx) => `
+        <button type="button" class="fly-btn ${idx === 0 ? 'fly-btn-primary' : 'fly-btn-outline'} t-pax-btn" data-idx="${idx}" style="padding:5px 12px;font-size:0.82rem;">
+          ${esc(it.passengerName)} (${esc(it.ticketNumber)})
+        </button>
+      `).join('');
+      tabs.querySelectorAll('.t-pax-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          tabs.querySelectorAll('.t-pax-btn').forEach(b => b.className = 'fly-btn ' + (b === btn ? 'fly-btn-primary' : 'fly-btn-outline') + ' t-pax-btn');
+          renderSelectedTicket(list[parseInt(btn.getAttribute('data-idx'), 10)]);
+        });
+      });
+    }
+    renderSelectedTicket(list[0]);
+    if (new URLSearchParams(window.location.search).get('print') === '1') {
+      setTimeout(() => window.print(), 350);
+    }
+  } catch (err) {
+    showErr(err.message || 'Could not load ticket details.');
+  }
+})();
+</script>
+{% endblock %}

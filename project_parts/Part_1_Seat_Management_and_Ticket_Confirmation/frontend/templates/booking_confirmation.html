@@ -1,0 +1,73 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #0F172A;">Booking Confirmed</h1>
+<p style="margin: 0 0 18px 0; color: #334155;">
+  Hello {{ passenger_name }}, your flight reservation with FLY has been confirmed and payment has been verified.
+</p>
+
+<!-- PNR Banner -->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; margin-bottom: 18px;">
+  <tr>
+    <td style="padding: 14px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr>
+          <td class="stack-col" style="padding: 4px 0;">
+            <div style="font-size: 11px; color: #1E40AF; text-transform: uppercase; font-weight: 700;">PNR Code</div>
+            <div style="font-size: 20px; font-weight: 800; color: #0F172A; letter-spacing: 0.06em;">{{ pnr_code }}</div>
+          </td>
+          <td class="stack-col" style="padding: 4px 0;" align="right">
+            <div style="font-size: 11px; color: #1E40AF; text-transform: uppercase; font-weight: 700;">Booking Reference</div>
+            <div style="font-size: 15px; font-weight: 700; color: #0F172A;">{{ booking_reference }}</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<!-- Flight Itinerary -->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 18px;">
+  <tr>
+    <td style="background-color: #F8FAFC; padding: 10px 16px; border-bottom: 1px solid #E2E8F0; font-weight: 700; font-size: 13px; color: #0F172A;">
+      Flight Itinerary &mdash; {{ airline_name }} ({{ flight_number }})
+    </td>
+  </tr>
+  <tr>
+    <td style="padding: 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size: 14px;">
+        <tr>
+          <td class="stack-col" width="48%" valign="top" style="padding-bottom: 10px;">
+            <div style="font-size: 11px; color: #64748B; text-transform: uppercase;">Departure</div>
+            <div style="font-size: 16px; font-weight: 700; color: #0F172A;">{{ dep_city }} ({{ dep_iata }})</div>
+            <div style="font-size: 13px; color: #475569;">{{ dep_airport }}</div>
+            <div style="font-size: 13px; font-weight: 600; color: #2563EB; margin-top: 4px;">{{ dep_datetime }}</div>
+          </td>
+          <td class="stack-col" width="48%" valign="top" style="padding-bottom: 10px;">
+            <div style="font-size: 11px; color: #64748B; text-transform: uppercase;">Arrival</div>
+            <div style="font-size: 16px; font-weight: 700; color: #0F172A;">{{ arr_city }} ({{ arr_iata }})</div>
+            <div style="font-size: 13px; color: #475569;">{{ arr_airport }}</div>
+            <div style="font-size: 13px; font-weight: 600; color: #0F172A; margin-top: 4px;">{{ arr_datetime }}</div>
+          </td>
+        </tr>
+      </table>
+      <hr style="border: 0; border-top: 1px solid #E2E8F0; margin: 12px 0;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size: 13px;">
+        <tr><td style="padding: 4px 0; color: #64748B;">Booking Date</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ booking_date }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #64748B;">Cabin Class</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ cabin_class }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #64748B;">Passengers</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ passenger_count }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #64748B;">Payment Status</td><td align="right" style="padding: 4px 0; font-weight: 700; color: #059669;">{{ payment_status }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #64748B;">Booking Status</td><td align="right" style="padding: 4px 0; font-weight: 700; color: #059669;">{{ booking_status }}</td></tr>
+        <tr><td style="padding: 8px 0 0; border-top: 1px solid #E2E8F0; font-weight: 700; color: #0F172A;">Total Ticket Amount</td><td align="right" style="padding: 8px 0 0; border-top: 1px solid #E2E8F0; font-size: 16px; font-weight: 800; color: #0F172A;">{{ total_amount_formatted }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 12px 0;">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ view_booking_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">Manage My Booking</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

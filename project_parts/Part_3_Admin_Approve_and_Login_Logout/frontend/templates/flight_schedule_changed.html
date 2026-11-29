@@ -1,0 +1,54 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #92400E;">Important: Flight Schedule Update</h1>
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Hello {{ passenger_name }}, there has been an operational schedule update for your upcoming flight <strong>{{ airline_name }} {{ flight_number }}</strong> ({{ route_display }}).
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; margin-bottom: 16px; font-size: 13px;">
+  <tr>
+    <td style="padding: 12px 16px;">
+      <strong>Booking Reference:</strong> {{ booking_reference }} &nbsp;|&nbsp; <strong>PNR:</strong> {{ pnr_code }}
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border: 1px solid #E2E8F0; border-collapse: collapse; margin-bottom: 18px; font-size: 13px;">
+  <thead>
+    <tr style="background-color: #F8FAFC;">
+      <th align="left" style="padding: 10px; border-bottom: 1px solid #E2E8F0;">Schedule Detail</th>
+      <th align="left" style="padding: 10px; border-bottom: 1px solid #E2E8F0; color: #64748B;">Previous</th>
+      <th align="left" style="padding: 10px; border-bottom: 1px solid #E2E8F0; color: #1D4ED8;">Updated</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="padding: 10px; border-bottom: 1px solid #E2E8F0; font-weight: 600;">Departure</td>
+      <td style="padding: 10px; border-bottom: 1px solid #E2E8F0; color: #64748B; text-decoration: line-through;">{{ old_dep_datetime }}</td>
+      <td style="padding: 10px; border-bottom: 1px solid #E2E8F0; font-weight: 700; color: #0F172A;">{{ new_dep_datetime }}</td>
+    </tr>
+    <tr>
+      <td style="padding: 10px; border-bottom: 1px solid #E2E8F0; font-weight: 600;">Arrival</td>
+      <td style="padding: 10px; border-bottom: 1px solid #E2E8F0; color: #64748B; text-decoration: line-through;">{{ old_arr_datetime }}</td>
+      <td style="padding: 10px; border-bottom: 1px solid #E2E8F0; font-weight: 700; color: #0F172A;">{{ new_arr_datetime }}</td>
+    </tr>
+    <tr>
+      <td style="padding: 10px; font-weight: 600;">Flight Status</td>
+      <td style="padding: 10px; color: #64748B;">{{ old_status }}</td>
+      <td style="padding: 10px; font-weight: 700; color: #B45309;">{{ new_status }}</td>
+    </tr>
+  </tbody>
+</table>
+
+<p style="margin: 0 0 18px 0; color: #334155;">
+  Please arrive at the airport according to your updated departure time. If this schedule change affects your travel plans, you can review rebooking or cancellation options from My Bookings.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ view_booking_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">View Updated Itinerary</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

@@ -17,7 +17,7 @@ import os
 import hashlib
 import secrets
 import json
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from config import Config
 

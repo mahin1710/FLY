@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+{% from "components/page_heading.html" import render_page_heading %}
+
+{% block title %}Staff QR Scanner &amp; Check-In — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'Admin Operations', 'url': '/admin'},
+    {'label': 'Staff QR Scanner', 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section" id="staffScannerApp">
+  {{ render_page_heading(
+    'FLY Authorized Staff QR Scanner &amp; Check-In',
+    'Scan passenger e-ticket QR codes with your rear camera or look up by Ticket ID / Booking Reference.'
+  ) }}
+
+  <div id="scannerAuthAlert" class="fly-alert is-hidden" role="alert" style="margin: 16px 0;"></div>
+
+  <!-- Honest HTTPS vs Plain HTTP LAN Camera Notice -->
+  <div id="scannerSecurityNotice" class="fly-alert fly-alert-info is-hidden" role="note" style="margin-bottom: 16px;"></div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 20px; align-items: start;" id="scannerWorkspace">
+    <!-- Left Column: Mobile Rear Camera QR Scanner -->
+    <section class="fly-card" style="padding: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.1rem;">Camera QR Scanner</h2>
+        <span id="cameraStatusBadge" class="fly-badge">Camera Idle</span>
+      </div>
+
+      <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0;">
+        Point your mobile rear camera at the FLY e-ticket QR code. Browser camera access requires <strong>HTTPS</strong> (or <code>localhost</code> on the host PC). On plain HTTP LAN URLs, use your phone's native camera app to open the QR URL or use Manual Lookup.
+      </p>
+
+      <div style="position: relative; background: #0f172a; border-radius: 12px; overflow: hidden; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
+        <video id="scannerVideo" playsinline muted style="width: 100%; height: 100%; object-fit: cover; display: none;"></video>
+        <canvas id="scannerCanvas" style="display: none;"></canvas>
+        <div id="scannerPlaceholder" style="color: #94a3b8; font-size: 0.88rem; text-align: center; padding: 18px;">
+          Camera preview is off.<br>Click <strong>Start Camera</strong> to grant permission.
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button type="button" id="btnStartCamera" class="fly-btn fly-btn-primary" style="flex: 1;">Start Camera</button>
+        <button type="button" id="btnStopCamera" class="fly-btn fly-btn-outline" disabled>Stop Camera</button>
+      </div>
+      <div id="cameraErrorMsg" class="fly-alert fly-alert-danger is-hidden" style="margin-top: 12px;"></div>
+    </section>
+
+    <!-- Right Column: Manual Ticket ID / Booking Reference Lookup + Check-In Result -->
+    <section class="fly-card" style="padding: 20px;">
+      <h2 style="margin: 0 0 10px; font-size: 1.1rem;">Manual Ticket ID / Booking Ref Lookup</h2>
+      <form id="manualLookupForm" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+        <input type="text" id="manualLookupInput" class="fly-input" placeholder="Ticket ID (TK-...), Booking Ref (FLY-...), or PNR" style="flex: 1; min-width: 200px;" required>
+        <button type="submit" class="fly-btn fly-btn-primary">Verify Ticket</button>
+      </form>
+
+      <div id="scanResultBox" style="padding: 14px; border-radius: 10px; background: var(--bg-secondary); font-size: 0.9rem; color: var(--text-muted);">
+        Scan a QR code or enter a Ticket ID / Booking Reference to inspect live ticket validity and perform check-in.
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+<script src="/js/staff_scanner.js"></script>
+{% endblock %}

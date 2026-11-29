@@ -67,8 +67,8 @@ async function runTestSuite() {
   }
 
   // Read CSS files
-  const styleCssPath = path.join(__dirname, '../static/css/style.css');
-  const adminCssPath = path.join(__dirname, '../static/css/admin.css');
+  const styleCssPath = path.join(__dirname, '../../static/css/style.css');
+  const adminCssPath = path.join(__dirname, '../../static/css/admin.css');
   const styleCss = fs.readFileSync(styleCssPath, 'utf8');
   const adminCss = fs.readFileSync(adminCssPath, 'utf8');
 

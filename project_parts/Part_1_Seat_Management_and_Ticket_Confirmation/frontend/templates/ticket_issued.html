@@ -1,0 +1,131 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #0F172A;">Your E-Ticket Is Issued</h1>
+<p style="margin: 0 0 16px 0; color: #334155;">
+  Hello {{ primary_passenger }}, your official electronic ticket(s) for <strong>{{ airline_name }} {{ flight_number }}</strong> are ready. Your printable PDF e-ticket is attached to this email.
+</p>
+
+<!-- Ticket / PNR Summary -->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; margin-bottom: 18px;">
+  <tr>
+    <td style="padding: 14px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size: 13px;">
+        <tr>
+          <td class="stack-col">
+            <div style="font-size: 11px; color: #166534; font-weight: 700; text-transform: uppercase;">PNR</div>
+            <div style="font-size: 18px; font-weight: 800; color: #0F172A;">{{ pnr_code }}</div>
+          </td>
+          <td class="stack-col">
+            <div style="font-size: 11px; color: #166534; font-weight: 700; text-transform: uppercase;">Primary Ticket No.</div>
+            <div style="font-size: 15px; font-weight: 700; color: #0F172A;">{{ primary_ticket_number }}</div>
+          </td>
+          <td class="stack-col" align="right">
+            <div style="font-size: 11px; color: #166534; font-weight: 700; text-transform: uppercase;">Booking Ref</div>
+            <div style="font-size: 14px; font-weight: 700; color: #0F172A;">{{ booking_reference }}</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<!-- Flight Route -->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 18px;">
+  <tr>
+    <td style="background-color: #0F172A; color: #FFFFFF; padding: 10px 16px; font-size: 13px; font-weight: 700;">
+      {{ dep_city }} ({{ dep_iata }}) &rarr; {{ arr_city }} ({{ arr_iata }}) &middot; {{ cabin_class }}
+    </td>
+  </tr>
+  <tr>
+    <td style="padding: 14px 16px; font-size: 13px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr>
+          <td width="50%" valign="top">
+            <strong>Departure:</strong> {{ dep_datetime }}<br>
+            <span style="color: #64748B;">{{ dep_airport }}</span>
+          </td>
+          <td width="50%" valign="top">
+            <strong>Arrival:</strong> {{ arr_datetime }}<br>
+            <span style="color: #64748B;">{{ arr_airport }}</span>
+          </td>
+        </tr>
+      </table>
+      {% if baggage_summary %}
+      <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #E2E8F0; color: #334155;">
+        <strong>Baggage Allowance:</strong> {{ baggage_summary }}
+      </div>
+      {% endif %}
+    </td>
+  </tr>
+</table>
+
+<!-- Passenger Tickets -->
+<h2 style="margin: 0 0 8px 0; font-size: 15px; color: #0F172A;">Passenger Ticket Details</h2>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border: 1px solid #E2E8F0; border-collapse: collapse; margin-bottom: 18px; font-size: 13px;">
+  <thead>
+    <tr style="background-color: #F8FAFC;">
+      <th align="left" style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0;">Passenger</th>
+      <th align="left" style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0;">Ticket No.</th>
+      <th align="left" style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0;">Seat / Option</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in tickets %}
+    <tr>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0;">
+        <strong>{{ t.passenger_name }}</strong>
+        {% if t.passenger_type %}<div style="font-size: 11px; color: #64748B;">{{ t.passenger_type }}</div>{% endif %}
+      </td>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0; font-family: monospace;">{{ t.ticket_number }}</td>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #E2E8F0;">{{ t.seat_display }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Fare Breakdown -->
+{% if fare_rows %}
+<h2 style="margin: 0 0 8px 0; font-size: 15px; color: #0F172A;">Fare Breakdown</h2>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 18px; font-size: 13px;">
+  <tr>
+    <td style="padding: 12px 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        {% for row in fare_rows %}
+        <tr>
+          <td style="padding: 4px 0; color: {% if row.is_total %}#0F172A; font-weight: 700; border-top: 1px solid #CBD5E1; padding-top: 8px;{% else %}#475569;{% endif %}">{{ row.label }}</td>
+          <td align="right" style="padding: 4px 0; color: {% if row.is_total %}#0F172A; font-weight: 800; font-size: 15px; border-top: 1px solid #CBD5E1; padding-top: 8px;{% else %}#0F172A; font-weight: 600;{% endif %}">{{ row.amount }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+<!-- Verification QR Code -->
+{% if has_qr_cid or verify_url %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border: 1px dashed #94A3B8; border-radius: 8px; margin-bottom: 20px;">
+  <tr>
+    <td style="padding: 14px 16px;" align="center">
+      {% if has_qr_cid %}
+      <img src="cid:{{ qr_cid }}" alt="FLY E-Ticket Verification QR Code" width="140" height="140" style="display: block; margin: 0 auto 8px auto; border: 1px solid #E2E8F0;">
+      {% endif %}
+      <div style="font-size: 12px; font-weight: 700; color: #0F172A; margin-bottom: 4px;">Airport Check-In &amp; QR Verification</div>
+      {% if verify_url %}
+      <div style="font-size: 11px; color: #64748B; word-break: break-all;">
+        Verify authenticity: <a href="{{ verify_url }}" style="color: #2563EB;">{{ verify_url }}</a>
+      </div>
+      {% endif %}
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 8px 0;">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ view_ticket_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">View / Download E-Ticket</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

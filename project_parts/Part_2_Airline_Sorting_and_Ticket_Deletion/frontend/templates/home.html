@@ -1,0 +1,623 @@
+{% extends "base.html" %}
+
+{% block title %}FLY — Fly Beyond Borders | Official Flight, Hotel &amp; Travel Booking{% endblock %}
+{% block meta_description %}Discover destinations, compare flights, search hotels and car rentals on FLY. Real-time seat selection, 15-minute seat locks, and transparent pricing.{% endblock %}
+
+{% block content %}
+<!-- View: Homepage Landing -->
+<section class="page-view" id="pageHome">
+  <!-- Cinematic Airport Sunset Hero Section -->
+  <div class="hero-section cinematic-hero" id="cinematicHero">
+    <div class="hero-backdrop-frame" aria-hidden="true">
+      <div class="hero-backdrop-img"></div>
+      <div class="hero-backdrop-overlay"></div>
+    </div>
+
+    <div class="hero-content">
+      <!-- Centralized Brand Headline (Genesis-style Luxury Typography) -->
+      <div class="hero-text-block">
+        <h1 class="hero-title hero-headline-brand">
+          Fly Beyond Borders
+        </h1>
+        <p class="hero-subtitle">
+          Discover destinations, compare flights, and enjoy a simpler way to travel.
+        </p>
+      </div>
+
+      <!-- Floating White Travel Search Panel -->
+      <div class="search-widget-card genesis-floating-card" role="search" aria-label="Travel Search Widget" id="searchWidgetContainer">
+
+        <!-- Top Tab Bar: Flights / Hotels / Car Rentals + Flight Trip Type Pills -->
+        <div class="search-card-topbar">
+          <div class="service-category-tabs" role="tablist" aria-label="Travel Services">
+            <button class="cat-tab-btn active" id="catTabFlights" role="tab" aria-selected="true" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.3c.4-.2.6-.6.5-1.1z"/></svg>
+              <span>Flights</span>
+            </button>
+            <button class="cat-tab-btn" id="catTabHotels" role="tab" aria-selected="false" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2Z"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M8 10h.01"/><path d="M16 10h.01"/><path d="M8 14h.01"/><path d="M16 14h.01"/></svg>
+              <span>Hotels</span>
+            </button>
+            <button class="cat-tab-btn" id="catTabCarRental" role="tab" aria-selected="false" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.5 2.8C2.1 10.7 2 11 2 11.3V16c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17h10"/></svg>
+              <span>Car Rentals</span>
+            </button>
+          </div>
+
+          <!-- Exact Order: One Way (Default) -> Round Trip -> Multi City -->
+          <div class="trip-type-segmented-pill" id="flightTripPills" role="radiogroup" aria-label="Trip Type">
+            <button class="trip-pill active" id="tabOneWay" type="button" role="radio" aria-checked="true">
+              One Way
+            </button>
+            <button class="trip-pill" id="tabRoundTrip" type="button" role="radio" aria-checked="false">
+              Round Trip
+            </button>
+            <button class="trip-pill" id="tabMultiCity" type="button" role="radio" aria-checked="false">
+              Multi City
+            </button>
+          </div>
+        </div>
+
+        <!-- Validation Alert Banner -->
+        <div class="search-validation-alert" id="searchValidationAlert" role="alert" aria-live="polite" style="display: none;"></div>
+
+        <!-- 1. Standard Flight Search Form (One Way default / Round Trip) — No homepage Travellers control -->
+        <form class="search-widget-form genesis-form-grid is-oneway" id="standardSearchForm" novalidate>
+          <!-- Origin Airport Field -->
+          <div class="form-segment-block form-group-airport" id="originGroup">
+            <div class="segment-label-row">
+              <span class="segment-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+              </span>
+              <label for="homeOriginInput" class="segment-label">From</label>
+            </div>
+            <div class="segment-input-wrapper">
+              <input type="text" id="homeOriginInput" class="segment-input airport-input" placeholder="City, airport name, or IATA (e.g. Dhaka, DAC)" autocomplete="off" aria-label="Departure airport or city">
+            </div>
+            <div class="field-error-msg" id="originError" role="alert" aria-live="polite"></div>
+            <div class="airport-dropdown-list" id="homeOriginDropdown" role="listbox"></div>
+          </div>
+
+          <!-- Swap Button -->
+          <div class="swap-btn-container">
+            <button class="btn-swap-circular" id="btnSwapHome" title="Swap Departure and Arrival" type="button" aria-label="Swap departure and arrival airports">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" class="swap-svg"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+            </button>
+          </div>
+
+          <!-- Destination Airport Field -->
+          <div class="form-segment-block form-group-airport" id="destGroup">
+            <div class="segment-label-row">
+              <span class="segment-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+              </span>
+              <label for="homeDestInput" class="segment-label">To</label>
+            </div>
+            <div class="segment-input-wrapper">
+              <input type="text" id="homeDestInput" class="segment-input airport-input" placeholder="City, airport name, or IATA (e.g. Dubai, DXB)" autocomplete="off" aria-label="Arrival destination airport or city">
+            </div>
+            <div class="field-error-msg" id="destError" role="alert" aria-live="polite"></div>
+            <div class="airport-dropdown-list" id="homeDestDropdown" role="listbox"></div>
+          </div>
+
+          <!-- Departure Date Field -->
+          <div class="form-segment-block form-group-field" id="departureDateField">
+            <div class="segment-label-row">
+              <span class="segment-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+              </span>
+              <label for="homeDepDate" class="segment-label">Depart</label>
+            </div>
+            <div class="segment-input-wrapper">
+              <input type="date" id="homeDepDate" class="segment-input date-input" aria-label="Departure date">
+            </div>
+            <div class="field-error-msg" id="depDateError" role="alert" aria-live="polite"></div>
+          </div>
+
+          <!-- Return Date Field (Shown for Round Trip only) -->
+          <div class="form-segment-block form-group-field" id="returnDateField" style="display: none;">
+            <div class="segment-label-row">
+              <span class="segment-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+              </span>
+              <label for="homeReturnDate" class="segment-label">Return</label>
+            </div>
+            <div class="segment-input-wrapper">
+              <input type="date" id="homeReturnDate" class="segment-input date-input" aria-label="Return date">
+            </div>
+            <div class="field-error-msg" id="returnDateError" role="alert" aria-live="polite"></div>
+          </div>
+
+          <!-- Search CTA Button -->
+          <div class="form-segment-submit">
+            <button class="btn-search-flights-pill" id="btnHomeSearch" type="submit">
+              <span>Search Flights</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" class="search-arrow-icon" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+        </form>
+
+        <!-- Multi-City Dynamic Form Container -->
+        <div class="multicity-widget-form" id="multiCityContainer" style="display: none;">
+          <div class="multicity-legs-list" id="multiCityLegsList"></div>
+          <div class="multicity-bottom-bar">
+            <button type="button" class="btn-add-city" id="btnAddCityLeg">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Add Another City</span>
+            </button>
+            <div class="multicity-actions">
+              <button class="btn-search-flights-pill" id="btnMultiCitySearch" type="button">
+                <span>Search Multi-City Flights</span>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" class="search-arrow-icon" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Hotels Search Form -->
+        <form class="hotels-form-grid" id="hotelsSearchForm" style="display: none;" novalidate>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="hotelDestInput" class="segment-label">Destination / City</label></div>
+            <input type="text" id="hotelDestInput" class="segment-input" placeholder="e.g. Cox's Bazar, Dubai" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="hotelCheckIn" class="segment-label">Check-in</label></div>
+            <input type="date" id="hotelCheckIn" class="segment-input date-input" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="hotelCheckOut" class="segment-label">Check-out</label></div>
+            <input type="date" id="hotelCheckOut" class="segment-input date-input" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="hotelRoomsSelect" class="segment-label">Rooms</label></div>
+            <select id="hotelRoomsSelect" class="segment-input">
+              <option value="1" selected>1 Room</option>
+              <option value="2">2 Rooms</option>
+              <option value="3">3 Rooms</option>
+              <option value="4">4 Rooms</option>
+            </select>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="hotelAdultsSelect" class="segment-label">Adults</label></div>
+            <select id="hotelAdultsSelect" class="segment-input">
+              <option value="1">1 Adult</option>
+              <option value="2" selected>2 Adults</option>
+              <option value="3">3 Adults</option>
+              <option value="4">4 Adults</option>
+              <option value="6">6 Adults</option>
+            </select>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="hotelChildrenSelect" class="segment-label">Children</label></div>
+            <select id="hotelChildrenSelect" class="segment-input">
+              <option value="0" selected>0 Children</option>
+              <option value="1">1 Child</option>
+              <option value="2">2 Children</option>
+              <option value="3">3 Children</option>
+            </select>
+          </div>
+          <div class="form-segment-submit">
+            <button class="btn-search-flights-pill" id="btnSearchHotels" type="submit">
+              <span>Search Hotels</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+        </form>
+
+        <!-- 3. Car Rentals Search Form -->
+        <form class="cars-form-grid" id="carsSearchForm" style="display: none;" novalidate>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="carPickupLoc" class="segment-label">Pickup Location</label></div>
+            <input type="text" id="carPickupLoc" class="segment-input" placeholder="e.g. Dhaka Airport (DAC)" required>
+          </div>
+          <div class="form-segment-block" id="carDropoffGroup" style="display: none;">
+            <div class="segment-label-row"><label for="carDropoffLoc" class="segment-label">Drop-off Location</label></div>
+            <input type="text" id="carDropoffLoc" class="segment-input" placeholder="City or Airport">
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="carPickupDate" class="segment-label">Pickup Date</label></div>
+            <input type="date" id="carPickupDate" class="segment-input date-input" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="carPickupTime" class="segment-label">Pickup Time</label></div>
+            <input type="time" id="carPickupTime" class="segment-input" value="10:00" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="carReturnDate" class="segment-label">Return Date</label></div>
+            <input type="date" id="carReturnDate" class="segment-input date-input" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="carReturnTime" class="segment-label">Return Time</label></div>
+            <input type="time" id="carReturnTime" class="segment-input" value="10:00" required>
+          </div>
+          <div class="form-segment-block">
+            <div class="segment-label-row"><label for="carDriverAge" class="segment-label">Driver Age</label></div>
+            <input type="number" id="carDriverAge" class="segment-input" value="25" min="21" max="85" required>
+          </div>
+          <div class="form-segment-block" style="justify-content: center;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="carSameLocation" checked>
+              <span>Return same place</span>
+            </label>
+          </div>
+          <div class="form-segment-submit">
+            <button class="btn-search-flights-pill" id="btnSearchCars" type="submit">
+              <span>Search Cars</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+        </form>
+
+        <!-- Quick Route Tags Bar (Flights Tab) -->
+        <div class="quick-tags-bar" id="flightQuickRoutesBar">
+          <span class="quick-tag-label">Popular Routes:</span>
+          <button type="button" class="quick-tag" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Cox\'s Bazar')">Dhaka ➔ Cox's Bazar</button>
+          <button type="button" class="quick-tag" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Chittagong')">Dhaka ➔ Chittagong</button>
+          <button type="button" class="quick-tag" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Sylhet')">Dhaka ➔ Sylhet</button>
+          <button type="button" class="quick-tag" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Dubai')">Dhaka ➔ Dubai</button>
+          <button type="button" class="quick-tag" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Bangkok')">Dhaka ➔ Bangkok</button>
+          <button type="button" class="quick-tag reset-tag" onclick="FlightSearchWidget.clearHomeSearch()">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- SECTION: COMPACT POPULAR DESTINATIONS (#destinations)     -->
+  <!-- ======================================================== -->
+  <section class="container popular-destinations-section" id="destinations" aria-label="Popular Flight Destinations">
+    <div class="section-header" style="margin-bottom: 18px;">
+      <div>
+        <div class="section-eyebrow">Popular routes</div>
+        <h2 class="section-title" style="font-size: 1.55rem; margin-bottom: 4px;">Popular Destinations</h2>
+        <p class="section-subtitle" style="font-size: 0.9rem; margin: 0;">Explore active domestic &amp; international connections with real-time seat inventory</p>
+      </div>
+      <a href="/flights/search" class="btn-secondary-outline">
+        <span>Explore All Routes</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-arrow-icon" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </a>
+    </div>
+
+    <div class="destinations-grid">
+      <!-- 1. Cox's Bazar -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Cox\'s Bazar', 'CXB')" tabindex="0" role="button" aria-label="Book flight to Cox's Bazar">
+        <div class="dest-card-media dest-cxb">
+          <img src="/images/destinations/coxs-bazar.webp" alt="Cox's Bazar sea beach sunset shoreline in Bangladesh" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Coastal Route</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Cox's Bazar</h3>
+            <span class="dest-code">CXB</span>
+          </div>
+          <p class="dest-country">Bangladesh &bull; Natural Sea Beach</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">55m non-stop</span>
+            <span class="dest-fare-pill">From BDT 4,300</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2. Chittagong -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Chittagong', 'CGP')" tabindex="0" role="button" aria-label="Book flight to Chittagong">
+        <div class="dest-card-media dest-cgp">
+          <img src="/images/destinations/chittagong.webp" alt="Patenga coast and boats in Chittagong, Bangladesh" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Commercial Hub</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Chittagong</h3>
+            <span class="dest-code">CGP</span>
+          </div>
+          <p class="dest-country">Bangladesh &bull; Port City</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">45m non-stop</span>
+            <span class="dest-fare-pill">From BDT 3,800</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3. Sylhet -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Sylhet', 'ZYL')" tabindex="0" role="button" aria-label="Book flight to Sylhet">
+        <div class="dest-card-media dest-zyl">
+          <img src="/images/destinations/sylhet.webp" alt="Lush green tea gardens in Sylhet, Bangladesh" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Tea Highlands</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Sylhet</h3>
+            <span class="dest-code">ZYL</span>
+          </div>
+          <p class="dest-country">Bangladesh &bull; Surma Valley</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">50m non-stop</span>
+            <span class="dest-fare-pill">From BDT 3,500</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 4. Dubai -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Dubai', 'DXB')" tabindex="0" role="button" aria-label="Book flight to Dubai">
+        <div class="dest-card-media dest-dxb">
+          <img src="/images/destinations/dubai.webp" alt="Dubai city skyline and Burj Khalifa tower at dusk" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Middle East</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Dubai</h3>
+            <span class="dest-code">DXB</span>
+          </div>
+          <p class="dest-country">UAE &bull; International Transit</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">4h 45m non-stop</span>
+            <span class="dest-fare-pill">From BDT 48,500</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 5. Bangkok -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Bangkok', 'BKK')" tabindex="0" role="button" aria-label="Book flight to Bangkok">
+        <div class="dest-card-media dest-bkk">
+          <img src="/images/destinations/bangkok.webp" alt="Grand Palace architecture skyline in Bangkok, Thailand" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Southeast Asia</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Bangkok</h3>
+            <span class="dest-code">BKK</span>
+          </div>
+          <p class="dest-country">Thailand &bull; Direct Regional</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">2h 30m non-stop</span>
+            <span class="dest-fare-pill">From BDT 32,000</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 6. Singapore -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Singapore', 'SIN')" tabindex="0" role="button" aria-label="Book flight to Singapore">
+        <div class="dest-card-media dest-sin">
+          <img src="/images/destinations/singapore.webp" alt="Marina Bay Sands waterfront skyline in Singapore" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Regional Hub</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Singapore</h3>
+            <span class="dest-code">SIN</span>
+          </div>
+          <p class="dest-country">Singapore &bull; Marina Bay</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">4h 05m non-stop</span>
+            <span class="dest-fare-pill">From BDT 42,000</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 7. Kuala Lumpur -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'Kuala Lumpur', 'KUL')" tabindex="0" role="button" aria-label="Book flight to Kuala Lumpur">
+        <div class="dest-card-media dest-kul">
+          <img src="/images/destinations/kuala-lumpur.webp" alt="Petronas Twin Towers skyline in Kuala Lumpur, Malaysia" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">ASEAN Gateway</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">Kuala Lumpur</h3>
+            <span class="dest-code">KUL</span>
+          </div>
+          <p class="dest-country">Malaysia &bull; Twin Towers</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">3h 55m non-stop</span>
+            <span class="dest-fare-pill">From BDT 38,000</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 8. London -->
+      <article class="destination-card" onclick="FlightSearchWidget.selectPopularDestination('Dhaka', 'London', 'LHR')" tabindex="0" role="button" aria-label="Book flight to London">
+        <div class="dest-card-media dest-lhr">
+          <img src="/images/destinations/london.webp" alt="River Thames and Tower Bridge skyline in London, UK" class="dest-card-img" loading="lazy" onerror="this.style.display='none'">
+          <span class="dest-badge">Europe Direct</span>
+        </div>
+        <div class="dest-card-body">
+          <div class="dest-card-top">
+            <h3 class="dest-city">London</h3>
+            <span class="dest-code">LHR</span>
+          </div>
+          <p class="dest-country">United Kingdom &bull; Heathrow</p>
+          <div class="dest-meta-row">
+            <span class="dest-flight-time">10h 45m direct</span>
+            <span class="dest-fare-pill">From BDT 82,500</span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- SECTION: EXCLUSIVE OFFERS & PROMOTIONS (#offers)          -->
+  <!-- ======================================================== -->
+  <section class="container offers-promotions-section" id="offers" aria-label="Exclusive Flight Offers">
+    <div class="section-header">
+      <div>
+        <div class="section-eyebrow">Exclusive savings</div>
+        <h2 class="section-title">Special Travel Offers</h2>
+        <p class="section-subtitle">Active promo codes ready to apply during checkout</p>
+      </div>
+      <a href="/flights/search" class="btn-secondary-outline">
+        <span>View All Flights</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-arrow-icon" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </a>
+    </div>
+
+    <div class="offers-grid">
+      <div class="offer-card">
+        <div class="offer-badge">Sitewide 10% Off</div>
+        <h3 class="offer-title">Save 10% With Promo FLY10</h3>
+        <p class="offer-desc">Apply code FLY10 at checkout on eligible domestic &amp; international bookings over BDT 2,000.</p>
+        <div class="offer-footer">
+          <span class="offer-code-badge">PROMO: FLY10</span>
+          <button type="button" class="btn-sm btn-primary" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Cox\'s Bazar')">Search Flights</button>
+        </div>
+      </div>
+
+      <div class="offer-card">
+        <div class="offer-badge">Dhaka Departure</div>
+        <h3 class="offer-title">Flat BDT 500 Off With DHAKA500</h3>
+        <p class="offer-desc">Instant BDT 500 fare savings on flights departing Dhaka over BDT 3,500 total fare.</p>
+        <div class="offer-footer">
+          <span class="offer-code-badge">PROMO: DHAKA500</span>
+          <button type="button" class="btn-sm btn-primary" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Dubai')">Search Dubai</button>
+        </div>
+      </div>
+
+      <div class="offer-card">
+        <div class="offer-badge">Regional Hubs</div>
+        <h3 class="offer-title">Bangkok, Singapore &amp; Kuala Lumpur</h3>
+        <p class="offer-desc">Direct &amp; connecting regional flights with real-time seat maps and transparent baggage allowances.</p>
+        <div class="offer-footer">
+          <span class="offer-code-badge">23–40 KG BAGGAGE</span>
+          <button type="button" class="btn-sm btn-primary" onclick="FlightSearchWidget.quickFilterSearch('Dhaka', 'Bangkok')">Search Bangkok</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- SECTION: WHY BOOK WITH US                                 -->
+  <!-- ======================================================== -->
+  <section class="container why-book-section" id="whyBookWithUs" aria-label="Why Travelers Choose FLY">
+    <div class="section-header text-center">
+      <div class="section-eyebrow">Reliability &amp; standards</div>
+      <h2 class="section-title">Why Travelers Choose FLY</h2>
+      <p class="section-subtitle">Aviation ticketing built for transparent fares and guaranteed seat reservations</p>
+    </div>
+
+    <div class="benefits-grid">
+      <div class="benefit-card">
+        <div class="benefit-icon-wrapper">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="benefit-svg" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <h3 class="benefit-title">Transparent Fare Breakdown</h3>
+        <p class="benefit-desc">Base fare, taxes, and airport surcharges are itemized upfront. No unexpected checkout additions.</p>
+      </div>
+
+      <div class="benefit-card">
+        <div class="benefit-icon-wrapper">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="benefit-svg" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <h3 class="benefit-title">15-Minute Atomic Seat Hold</h3>
+        <p class="benefit-desc">Select seats on the interactive cabin map with database-enforced double-booking prevention.</p>
+      </div>
+
+      <div class="benefit-card">
+        <div class="benefit-icon-wrapper">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="benefit-svg" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3 class="benefit-title">Customer Privacy</h3>
+        <p class="benefit-desc">Passenger travel credentials and itineraries are protected with server-level access authorization.</p>
+      </div>
+
+      <div class="benefit-card">
+        <div class="benefit-icon-wrapper">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="benefit-svg" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </div>
+        <h3 class="benefit-title">Dedicated Support</h3>
+        <p class="benefit-desc">Travel assistance desk available to assist with itinerary adjustments, baggage rules, and refunds.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- SECTION: TRAVEL INFORMATION & FAQS (#travel-info)         -->
+  <!-- ======================================================== -->
+  <section class="container travel-info-section" id="travel-info" aria-label="Travel Information and Essential FAQs">
+    <div class="section-header text-center">
+      <div class="section-eyebrow">Flight advisories</div>
+      <h2 class="section-title">Travel Information &amp; FAQ</h2>
+      <p class="section-subtitle">Important passenger guidance, check-in requirements, and baggage allowances</p>
+    </div>
+
+    <div class="travel-info-grid">
+      <div class="travel-info-card">
+        <div class="info-card-header">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <h3 class="info-card-title">Airport Check-In Timing</h3>
+        </div>
+        <p class="info-card-text">
+          Domestic check-in opens 2 hours before departure and closes 45 minutes prior. International departures close counter check-in 60 minutes before takeoff.
+        </p>
+      </div>
+
+      <div class="travel-info-card">
+        <div class="info-card-header">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" x2="21" y1="6" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          <h3 class="info-card-title">Baggage Allowance Policy</h3>
+        </div>
+        <p class="info-card-text">
+          Default allowances include 23 kg checked baggage on domestic routes and 40 kg on international routes, plus 7 kg cabin hand luggage.
+        </p>
+      </div>
+
+      <div class="travel-info-card">
+        <div class="info-card-header">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <h3 class="info-card-title">Valid Travel Documents</h3>
+        </div>
+        <p class="info-card-text">
+          Domestic travel requires a valid NID or Passport. International routes require a Passport valid at least 6 months beyond travel dates.
+        </p>
+      </div>
+
+      <div class="travel-info-card">
+        <div class="info-card-header">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <h3 class="info-card-title">Changes &amp; Cancellation</h3>
+        </div>
+        <p class="info-card-text">
+          Manage confirmed bookings and track refunds anytime via <a href="/manage-booking" class="text-link">Manage Booking</a> or your passenger dashboard.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- SECTION: HELP & TRAVEL SUPPORT STRIP                      -->
+  <!-- ======================================================== -->
+  <section class="container help-support-strip-section" id="support" aria-label="Customer Travel Assistance">
+    <div class="help-support-card">
+      <div class="help-text-col">
+        <span class="help-badge">Passenger Support</span>
+        <h3 class="help-title">Need assistance with your booking?</h3>
+        <p class="help-desc">Our travel desk assists with schedule adjustments, baggage policies, and reservation lookups.</p>
+      </div>
+      <div class="help-actions-col">
+        <a href="tel:+8809610000359" class="help-contact-item">
+          <span class="help-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </span>
+          <div>
+            <span class="help-label">Helpline</span>
+            <span class="help-value">+880 9610-000FLY</span>
+          </div>
+        </a>
+        <a href="mailto:support@fly-booking.com" class="help-contact-item">
+          <span class="help-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+          </span>
+          <div>
+            <span class="help-label">Email Support</span>
+            <span class="help-value">support@fly-booking.com</span>
+          </div>
+        </a>
+        <a href="/manage-booking" class="btn-primary">
+          Manage Booking
+        </a>
+      </div>
+    </div>
+  </section>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/flight_search_widget.js"></script>
+{% endblock %}

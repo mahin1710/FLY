@@ -26,7 +26,7 @@ import database  # noqa: E402
 from app import app as flask_app  # noqa: E402
 from config import Config  # noqa: E402
 from fly.config.email_config import get_email_config, validate_email_config  # noqa: E402
-from fly.services import cancellation_refund_service, email_service  # noqa: E402
+from fly.services import email_service  # noqa: E402
 
 
 def _decode_mime_summary(raw_msg: str) -> dict:

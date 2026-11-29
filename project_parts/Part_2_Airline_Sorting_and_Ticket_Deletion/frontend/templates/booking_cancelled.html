@@ -1,0 +1,46 @@
+{% extends "emails/base_template.html" %}
+{% block content %}
+<h1 style="margin: 0 0 10px 0; font-size: 22px; color: #0F172A;">Booking Cancelled</h1>
+<p style="margin: 0 0 18px 0; color: #334155;">
+  Hello {{ passenger_name }}, this confirms that your FLY flight reservation <strong>{{ booking_reference }}</strong> has been cancelled.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; margin-bottom: 18px; font-size: 14px;">
+  <tr>
+    <td style="padding: 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">PNR / Booking Ref</td><td align="right" style="padding: 4px 0; font-weight: 700;">{{ pnr_code }} / {{ booking_reference }}</td></tr>
+        {% if cancellation_ref %}
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">Cancellation Ref</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ cancellation_ref }}</td></tr>
+        {% endif %}
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">Flight</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ airline_name }} {{ flight_number }} ({{ route_display }})</td></tr>
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">Scheduled Departure</td><td align="right" style="padding: 4px 0;">{{ dep_datetime }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">Passengers</td><td align="right" style="padding: 4px 0;">{{ passenger_names }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">Cancellation Date</td><td align="right" style="padding: 4px 0;">{{ cancellation_date }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #7F1D1D;">Status</td><td align="right" style="padding: 4px 0; font-weight: 700; color: #DC2626;">{{ cancellation_status }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 18px; font-size: 14px;">
+  <tr>
+    <td style="padding: 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr><td style="padding: 4px 0; color: #475569;">Original Paid Amount</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ original_paid_formatted }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #475569;">Cancellation Charges</td><td align="right" style="padding: 4px 0; font-weight: 600;">{{ cancellation_fee_formatted }}</td></tr>
+        <tr><td style="padding: 4px 0; color: #475569;">Refund Eligibility</td><td align="right" style="padding: 4px 0; font-weight: 700;">{{ refund_eligibility }}</td></tr>
+        <tr><td style="padding: 6px 0 0; border-top: 1px solid #E2E8F0; font-weight: 700;">Refundable Amount</td><td align="right" style="padding: 6px 0 0; border-top: 1px solid #E2E8F0; font-weight: 800; color: #059669;">{{ estimated_refund_formatted }}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#2563EB" style="border-radius: 8px;">
+      <a href="{{ view_booking_url }}" target="_blank" style="display: inline-block; padding: 12px 22px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 8px;">View Cancellation &amp; Refund Status</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

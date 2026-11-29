@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+{% from "components/page_heading.html" import render_page_heading %}
+
+{% block title %}My Bookings — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'My Bookings', 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section" id="myBookingsApp">
+  {{ render_page_heading(
+    'Passenger Booking Portal',
+    'Track upcoming flights, complete held seat checkouts, download e-tickets, or request cancellations.'
+  ) }}
+
+  <div id="myBookingsAlert" class="fly-alert is-hidden" role="alert" style="margin: 16px 0;"></div>
+
+  <!-- Overview KPI Strip -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 18px 0;">
+    <div class="fly-card" style="padding: 16px;">
+      <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Confirmed Trips</div>
+      <div id="kpiConfirmed" style="font-size: 1.6rem; font-weight: 800; color: var(--accent-primary);">0</div>
+    </div>
+    <div class="fly-card" style="padding: 16px;">
+      <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Active Seat Locks</div>
+      <div id="kpiPending" style="font-size: 1.6rem; font-weight: 800; color: #d97706;">0</div>
+    </div>
+    <div class="fly-card" style="padding: 16px;">
+      <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Past / Completed</div>
+      <div id="kpiPast" style="font-size: 1.6rem; font-weight: 800;">0</div>
+    </div>
+    <div class="fly-card" style="padding: 16px;">
+      <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Cancelled / Refunded</div>
+      <div id="kpiCancelled" style="font-size: 1.6rem; font-weight: 800;">0</div>
+    </div>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;" id="myBookingsTabs" role="tablist">
+    <button type="button" class="fly-btn fly-btn-primary" data-tab="all">All Trips</button>
+    <button type="button" class="fly-btn fly-btn-outline" data-tab="upcoming">Upcoming</button>
+    <button type="button" class="fly-btn fly-btn-outline" data-tab="pending">Held / Checkout</button>
+    <button type="button" class="fly-btn fly-btn-outline" data-tab="past">Past Flights</button>
+    <button type="button" class="fly-btn fly-btn-outline" data-tab="cancelled">Cancelled &amp; Refunds</button>
+    <a href="/refunds/track" class="fly-btn fly-btn-outline">Refund Tracking</a>
+    <a href="/manage-booking" class="fly-btn fly-btn-outline">PNR Lookup</a>
+    <a href="/profile" class="fly-btn fly-btn-outline">Saved Travelers &amp; Profile</a>
+  </div>
+
+  <div id="myBookingsList" style="display: grid; gap: 14px;">
+    <div class="fly-card" style="padding: 28px; text-align: center; color: var(--text-muted);">Loading your bookings...</div>
+  </div>
+
+  <!-- Inline Digital Ticket QR Code Modal -->
+  <div id="qrQuickModal" class="is-hidden" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle" style="position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div class="fly-card" style="max-width:440px;width:100%;padding:24px;position:relative;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 id="qrModalTitle" style="margin:0;font-size:1.15rem;">E-Ticket QR Verification</h2>
+        <button type="button" id="btnCloseQrModal" class="fly-btn fly-btn-outline" style="padding:4px 10px;font-size:0.8rem;">Close</button>
+      </div>
+      <div id="qrModalBody" style="text-align:center;">Loading stored QR ticket...</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/my_bookings.js"></script>
+{% endblock %}

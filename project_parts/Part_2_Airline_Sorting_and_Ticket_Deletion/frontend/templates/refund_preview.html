@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+{% from "components/page_heading.html" import render_page_heading %}
+
+{% block title %}Cancellation &amp; Refund Preview {{ booking_ref }} — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'My Bookings', 'url': '/my-bookings'},
+    {'label': 'Cancellation Preview', 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section" id="refundPreviewApp" data-ref="{{ booking_ref }}">
+  {{ render_page_heading(
+    'Cancellation &amp; Authoritative Refund Preview',
+    'Inspect airline fare rules, itemized deductions, and original payment return details before confirming cancellation.'
+  ) }}
+
+  <div id="rpAlert" class="fly-alert is-hidden" role="alert" style="margin: 16px 0;"></div>
+
+  <!-- Quote Controls -->
+  <div class="fly-card" style="padding: 20px; margin-bottom: 18px;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end;">
+      <div class="fly-field">
+        <label for="rpCancelType" class="fly-label">Cancellation Reason / Type</label>
+        <select id="rpCancelType" class="fly-select">
+          <option value="VOLUNTARY">Voluntary Cancellation (Customer Request)</option>
+          <option value="PARTIAL">Partial Cancellation (Selected Passenger / Segment)</option>
+          <option value="AIRLINE_INITIATED">Airline-Initiated Cancellation</option>
+          <option value="SCHEDULE_CHANGE">Qualifying Schedule Change</option>
+          <option value="NO_SHOW">Missed Flight / No-Show Request</option>
+          <option value="BEFORE_ISSUANCE">Cancel Before Ticket Issuance</option>
+        </select>
+      </div>
+      <div class="fly-field">
+        <label for="rpReasonInput" class="fly-label">Reason Details *</label>
+        <input type="text" id="rpReasonInput" class="fly-input" value="Trip schedule changed by passenger" required>
+      </div>
+      <button type="button" id="btnRefreshQuote" class="fly-btn fly-btn-primary" style="height: 44px;">Calculate Refund Quote</button>
+    </div>
+
+    <!-- Partial Cancellation Selection (visible when PARTIAL chosen) -->
+    <div id="rpPartialWrap" class="is-hidden" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-subtle);">
+      <div style="font-size: 0.85rem; font-weight: 700; margin-bottom: 8px;">Select Eligible Ticket(s) or Segment(s) for Partial Cancellation:</div>
+      <div id="rpPartialChoices" style="display: grid; gap: 8px;"></div>
+    </div>
+  </div>
+
+  <!-- Quote Details Grid -->
+  <div id="rpQuoteContainer" class="is-hidden" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px;">
+    <!-- Left Column: Booking, Cancellation Info & Payment Destination -->
+    <div style="display: grid; gap: 16px;">
+      <div class="fly-card" style="padding: 20px;">
+        <h2 style="margin: 0 0 12px; font-size: 1.05rem;">Original Booking</h2>
+        <div id="rpBookingMeta" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.9rem;"></div>
+      </div>
+
+      <div class="fly-card" style="padding: 20px;">
+        <h2 style="margin: 0 0 12px; font-size: 1.05rem;">Cancellation &amp; Fare Rules</h2>
+        <div id="rpCancelMeta" style="display: grid; gap: 8px; font-size: 0.9rem;"></div>
+        <div id="rpAlternativesBox" class="is-hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle);"></div>
+      </div>
+
+      <div class="fly-card" style="padding: 20px;">
+        <h2 style="margin: 0 0 12px; font-size: 1.05rem;">Refund Destination &amp; Payment Method</h2>
+        <div id="rpPaymentMeta" style="display: grid; gap: 8px; font-size: 0.9rem;"></div>
+      </div>
+    </div>
+
+    <!-- Right Column: Transparent Itemized Calculation & Explicit Confirmation -->
+    <div style="display: grid; gap: 16px; align-content: start;">
+      <div class="fly-card" style="padding: 22px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+          <h2 style="margin: 0; font-size: 1.1rem;">Authoritative Refund Breakdown</h2>
+          <span class="fly-badge" id="rpQuoteBadge">Quote</span>
+        </div>
+
+        <div id="rpItemsList" style="display: grid; gap: 10px; font-size: 0.92rem; margin-bottom: 16px;"></div>
+
+        <div style="padding: 14px; border-radius: 10px; background: var(--bg-secondary); display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Estimated Net Refund</div>
+            <div style="font-size: 0.76rem; color: var(--text-muted);" id="rpQuoteExpiryNote">Valid until --</div>
+          </div>
+          <div style="font-size: 1.45rem; font-weight: 800; color: var(--accent-primary);" id="rpFinalAmount">BDT 0</div>
+        </div>
+
+        <div style="margin-top: 16px; padding: 14px 16px; border-radius: 10px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.14); font-size: 0.88rem; color: #92400e; font-weight: 600;" id="rpWarningBox">
+          Your ticket will not be cancelled immediately. Your cancellation request must first be verified through your registered email and approved by our administration team.
+        </div>
+
+        <label style="display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 0.88rem; cursor: pointer;">
+          <input type="checkbox" id="rpConfirmCheck">
+          <span>I understand that my ticket remains active until admin approval, I have reviewed the airline cancellation fee, service charges, refundable amount, and applicable rules, and I want to proceed with email OTP verification.</span>
+        </label>
+
+        <div id="rpInitiateActions" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px;">
+          <button type="button" id="btnRequestCancelOtp" class="fly-btn fly-btn-danger" style="flex: 1;">Agree &amp; Send Email Verification OTP</button>
+          <button type="button" id="btnRejectQuote" class="fly-btn fly-btn-outline">Decline Quote &amp; Keep Booking</button>
+        </div>
+
+        <div id="rpOtpBox" class="fly-card is-hidden" style="margin-top: 18px; padding: 18px; border: 1px solid var(--accent-primary); background: var(--surface-alt);">
+          <h3 style="margin: 0 0 6px; font-size: 1rem;">Step 2: Email OTP Verification</h3>
+          <p id="rpOtpEmailHint" style="margin: 0 0 12px; font-size: 0.85rem; color: var(--text-secondary);">
+            Enter the 6-digit verification code sent to your registered email address.
+          </p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <input type="text" id="cancelOtpInput" class="fly-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" style="max-width: 210px; font-family: var(--font-mono); letter-spacing: 0.25em; font-weight: 700; text-align: center;">
+            <button type="button" id="btnVerifyCancelOtp" class="fly-btn fly-btn-primary">Verify OTP &amp; Submit Request</button>
+            <button type="button" id="btnResendCancelOtp" class="fly-btn fly-btn-outline" disabled>Resend OTP (60s)</button>
+          </div>
+          <div id="rpOtpExpiryTimer" style="margin-top: 8px; font-size: 0.78rem; color: var(--text-muted);">
+            OTP expires in 5 minutes. Maximum 5 attempts permitted.
+          </div>
+        </div>
+
+        <div id="rpSubmittedCard" class="fly-card is-hidden" style="margin-top: 18px; padding: 18px; border: 1px solid #10b981; background: rgba(16, 185, 129, 0.08);">
+          <h3 style="margin: 0 0 6px; color: #047857; font-size: 1.05rem;">Cancellation Request Submitted — Pending Admin Approval</h3>
+          <p id="rpSubmittedSummary" style="margin: 0 0 12px; font-size: 0.88rem; color: var(--text-secondary);"></p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a href="/my-bookings" class="fly-btn fly-btn-primary">Return to My Bookings</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/refund_preview.js"></script>
+{% endblock %}

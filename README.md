@@ -6,16 +6,23 @@ A full-stack airline reservation, atomic seat-locking, ticketing, and airline op
 
 ## Core Features
 
-1. **Double-Booking Prevention:** Server-side `BEGIN IMMEDIATE` write locks + partial unique active-reservation index (`idx_active_seat_reservation`), ascending seat-ID ordering (deadlock prevention), `10-minute` seat hold TTL with `1` controlled `2-minute` extension, and `30s` background auto-expiry worker.
-2. **Passenger Booking Flow:** Live airport autocomplete -> flight search & multi-filter sorting -> interactive cabin seat map (`SSE` + `5s` polling) -> passenger details & add-ons -> promo code engine (`FLY10`, `DHAKA500`) -> idempotent payment gateway (`SIMULATE_SUCCESS`, `SIMULATE_FAILURE`, `SIMULATE_TIMEOUT`) -> 6-character PNR, embedded QR verification SVG & downloadable `%PDF-1.4` e-ticket.
-3. **Passenger Self-Service Portal:** Trip KPI dashboard, active checkout resumption, policy-calculated cancellations/refunds, guest PNR lookup (`/manage-booking`), public ticket verification (`/ticket/verify/<token>`), and saved travelers.
-4. **Tenant-Isolated Airline Operations Console (`/admin`):** Strict RBAC (`AIRLINE_ADMIN`, `SYSTEM_ADMIN`), schedule conflict & confirmed-booking mutation guards, live seat inventory inspector, refund queue approvals, configurable domestic (`23 kg`) & international (`40 kg`) baggage policies, promo CRUD, and audit logs.
+1. **Double-Booking Prevention:** Server-side `BEGIN IMMEDIATE` write locks + partial unique active-reservation index (`idx_active_seat_reservation`), ascending seat-ID ordering (deadlock prevention), `15-minute` seat hold TTL with `1` controlled `2-minute` extension, and `30s` background auto-expiry worker.
+2. **Passenger Booking Flow & Pricing:** Live airport autocomplete -> flight search & multi-filter sorting -> interactive cabin seat map (`SSE` + `5s` polling) -> age/type pricing (`100%` Adult, `75%` Child, `50%` Infant Separate Seat, `10%` Lap Infant Fee without seat hold) -> promo code engine (`FLY10`, `DHAKA500`) -> OTP-verified idempotent payment gateway (`SIMULATE_SUCCESS`, `SIMULATE_FAILURE`, `SIMULATE_TIMEOUT`) -> 6-character PNR, embedded QR verification SVG & downloadable `%PDF-1.4` e-ticket.
+3. **Brevo SMTP Transactional Email System:** Dedicated Brevo SMTP transport & async queue (`fly/config/email_config.py`, `fly/services/brevo_smtp_service.py`, `fly/services/email_service.py`) with mobile-responsive HTML + plain-text templates (`templates/emails/`), PDF + inline QR attachments, single-use password reset & email verification tokens, flight schedule change alerts, settled-only refund confirmations, and delivery tracking in `email_logs`.
+4. **Passenger Self-Service Portal:** Trip KPI dashboard, active checkout resumption, policy-calculated cancellations/refunds with admin approval & OTP verification, guest PNR lookup (`/manage-booking`), public ticket verification (`/ticket/verify/<token>`), email notification preferences, and saved travelers.
+5. **Tenant-Isolated Airline Operations Console (`/admin`):** Strict RBAC (`AIRLINE_ADMIN`, `SYSTEM_ADMIN`), schedule conflict & confirmed-booking mutation guards, live seat inventory inspector, cancellation & refund queues, **Email Management** dashboard (`/admin/emails` with delivery stats, search/filters, retry & diagnostic test email), baggage policies, promo CRUD, and audit logs.
 
 ---
 
 ## Architecture & Directory Structure
 
-See [PROJECT_STRUCTURE.md](file:///c:/Users/mahed/Desktop/FLY/PROJECT_STRUCTURE.md) for the complete annotated file tree covering `fly/` (`middleware`, `routes`, `services`), `database/` (`migrations`, `seeds`), `templates/`, `static/`, and `tests/`.
+- `app.py`, `config.py`, `database.py` — Flask entrypoint, centralized runtime/security config, and SQLite WAL ACID engine.
+- `fly/` — Modular backend (`config/`, `middleware/`, `routes/`, `services/`).
+- `templates/` — Jinja2 layouts, reusable components, pages, and responsive transactional `emails/`.
+- `static/` — CSS stylesheets, verified destination `.webp` & brand assets, and modular vanilla JS controllers.
+- `database/` — SQLite database (`flight_booking.db`), PostgreSQL schema (`migrations/`), and repeatable seeds (`seeds/`).
+- `documentation/` — Categorized architecture specifications (`architecture/`) and QA/audit reports (`reports/`). See [PROJECT_STRUCTURE.md](documentation/architecture/PROJECT_STRUCTURE.md).
+- `tests/` — Organized verification suites (`concurrency/`, `e2e/`, `integration/`, `ui/`).
 
 ---
 

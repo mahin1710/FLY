@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "components/breadcrumb.html" import render_breadcrumb %}
+{% from "components/page_heading.html" import render_page_heading %}
+
+{% block title %}Manage Booking (PNR Lookup) — FLY{% endblock %}
+
+{% block breadcrumbs %}
+  {{ render_breadcrumb([
+    {'label': 'Home', 'url': '/'},
+    {'label': 'Manage Booking', 'url': None}
+  ]) }}
+{% endblock %}
+
+{% block content %}
+<div class="fly-container fly-page-section">
+  {{ render_page_heading(
+    'Retrieve & Manage Booking',
+    'Look up your reservation using your 6-character PNR code or booking reference and email/surname.'
+  ) }}
+
+  <div class="fly-card" style="max-width: 680px; margin: 22px auto; padding: 26px;">
+    <form id="manageBookingForm" novalidate style="display: grid; gap: 14px;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="fly-field">
+          <label for="pnrInput" class="fly-label">PNR Code or Booking Reference *</label>
+          <input type="text" id="pnrInput" class="fly-input" placeholder="e.g. A7K9P2 or BK-12-..." required>
+        </div>
+        <div class="fly-field">
+          <label for="verifierInput" class="fly-label">Booking Email or Last Name *</label>
+          <input type="text" id="verifierInput" class="fly-input" placeholder="passenger@example.com or surname" required>
+        </div>
+      </div>
+      <button type="submit" id="btnLookupPnr" class="fly-btn fly-btn-primary" style="height: 44px;">Find Reservation</button>
+    </form>
+
+    <div id="lookupAlert" class="fly-alert is-hidden" role="alert" style="margin-top: 16px;"></div>
+    <div id="lookupResultCard" class="is-hidden" style="margin-top: 20px; border-top: 1px solid var(--border-subtle); padding-top: 18px;"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/manage_booking.js"></script>
+{% endblock %}
