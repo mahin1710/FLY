@@ -15,12 +15,15 @@ Implements Parts F through N:
 """
 
 import json
+import logging
 import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 import database
 from config import Config
 from fly.services import qr_service
+
+logger = logging.getLogger("fly.refund.service")
 
 
 def to_minor(amount) -> int:
@@ -1369,7 +1372,7 @@ def confirm_cancellation_and_initiate_refund(
             email_service.trigger_booking_cancellation(
                 ref,
                 cancellation_ref=can_ref,
-                cancellation_fee_bdt=from_minor(int(q_row["total_deduction_minor"] or 0)),
+                cancellation_fee_bdt=from_minor(max(0, int(q_row["original_paid_minor"] or 0) - int(refund_minor))),
                 refundable_bdt=refund_bdt,
                 refund_eligibility=final_rf_status,
                 cancellation_status=can_status,

@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -612,6 +613,8 @@ def _email_worker_loop():
 def start_email_worker():
     """Starts the single background daemon worker for async transactional email delivery."""
     global _worker_thread
+    if "unittest" in sys.modules:
+        return
     cfg = get_email_config()
     if not cfg.worker_enabled:
         return
@@ -1129,7 +1132,7 @@ def trigger_refund_confirmation(
         quote_row = None
         if r_dict.get("quote_id"):
             quote_row = conn.execute(
-                "SELECT total_paid_minor, total_deduction_minor FROM cancellation_quotes WHERE id = ?",
+                "SELECT original_paid_minor, final_refund_minor FROM refund_quotes WHERE id = ?",
                 (r_dict["quote_id"],),
             ).fetchone()
     finally:
@@ -1142,9 +1145,9 @@ def trigger_refund_confirmation(
     lead_name = r_dict.get("display_name") or r_dict.get("username") or "Passenger"
     b_ref = r_dict["booking_reference"]
     pnr = r_dict.get("pnr_code") or b_ref
-    orig_paid_bdt = (quote_row["total_paid_minor"] / 100.0) if quote_row else float(r_dict.get("total_amount") or 0)
-    fee_bdt = (quote_row["total_deduction_minor"] / 100.0) if quote_row else max(0.0, orig_paid_bdt - (r_dict.get("settled_amount_minor") or r_dict.get("approved_amount_minor") or 0) / 100.0)
+    orig_paid_bdt = (quote_row["original_paid_minor"] / 100.0) if quote_row else float(r_dict.get("total_amount") or 0)
     refund_bdt = (r_dict.get("settled_amount_minor") or r_dict.get("approved_amount_minor") or 0) / 100.0
+    fee_bdt = max(0.0, orig_paid_bdt - ((quote_row["final_refund_minor"] / 100.0) if quote_row else refund_bdt))
 
     payload = {
         "preheader": f"Refund of {_format_bdt(refund_bdt)} confirmed for {b_ref}.",

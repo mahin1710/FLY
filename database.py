@@ -1065,11 +1065,44 @@ def init_db():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
             sent_at TEXT,
-            FOREIGN KEY(user_id) REFERENCES accounts(id),
-            FOREIGN KEY(booking_id) REFERENCES bookings(id)
+            FOREIGN KEY(user_id) REFERENCES accounts(id) ON DELETE SET NULL,
+            FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE SET NULL
         );
         """
     )
+    # Migrate existing email_logs foreign keys to ON DELETE SET NULL if created with strict NO ACTION
+    fk_rows = cursor.execute("PRAGMA foreign_key_list(email_logs);").fetchall()
+    if any(str(fk["on_delete"]).upper() != "SET NULL" for fk in fk_rows):
+        cursor.execute("DROP TABLE IF EXISTS email_logs;")
+        cursor.execute(
+            """
+            CREATE TABLE email_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                booking_id INTEGER,
+                booking_reference TEXT,
+                pnr_code TEXT,
+                recipient_email TEXT NOT NULL,
+                recipient_name TEXT,
+                email_type TEXT NOT NULL,
+                event_key TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'PROCESSING', 'SENT', 'FAILED')),
+                provider TEXT NOT NULL DEFAULT 'BREVO_SMTP',
+                provider_message_id TEXT,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                payload_json TEXT,
+                has_pdf_attachment INTEGER DEFAULT 0,
+                has_qr_attachment INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                sent_at TEXT,
+                FOREIGN KEY(user_id) REFERENCES accounts(id) ON DELETE SET NULL,
+                FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE SET NULL
+            );
+            """
+        )
     cursor.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_email_logs_type_event_recip ON email_logs(email_type, event_key, recipient_email);"
     )
@@ -3269,6 +3302,21 @@ def confirm_payment_atomic(
         cursor.execute("COMMIT;")
 
         ticket = get_ticket_data(booking_ref)
+        if not defer_issue and ticket and ticket.get("contactEmail") and not Config.is_smtp_configured():
+            try:
+                otp_service.send_booking_confirmation_email(
+                    recipient_email=ticket["contactEmail"],
+                    customer_name=ticket.get("passengerName") or "Passenger",
+                    booking_ref=booking_ref,
+                    pnr_code=pnr_code,
+                    route_text=f"{ticket.get('depCity')} ({ticket.get('depIATA')}) -> {ticket.get('arrCity')} ({ticket.get('arrIATA')})",
+                    dep_datetime=ticket.get("depDateTime") or "",
+                    fare_breakdown=ticket.get("fareBreakdown") or {},
+                    total_amount=charge_total,
+                    ticket_numbers=issued_nums,
+                )
+            except Exception:
+                pass
         try:
             from fly.services import email_service
             email_service.trigger_booking_confirmation_and_eticket(booking_ref)
