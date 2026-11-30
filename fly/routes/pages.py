@@ -255,3 +255,39 @@ def download_part1_viva_md():
         download_name="VIVA_GUIDE_Seat_Management_and_Ticket_Confirmation.md",
         mimetype="text/markdown",
     )
+
+
+@pages_bp.route("/download/part2-viva-guide")
+def download_part2_viva_docx():
+    doc_path = os.path.join(
+        current_app.root_path,
+        "project_parts",
+        "Part_2_Airline_Sorting_and_Ticket_Deletion",
+        "FLY_Part2_Viva_Preparation_Guide.docx",
+    )
+    if not os.path.isfile(doc_path):
+        abort(404)
+    return send_file(
+        doc_path,
+        as_attachment=True,
+        download_name="FLY_Part2_Viva_Preparation_Guide.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
+@pages_bp.route("/download/part2-viva-guide.md")
+def download_part2_viva_md():
+    md_path = os.path.join(
+        current_app.root_path,
+        "project_parts",
+        "Part_2_Airline_Sorting_and_Ticket_Deletion",
+        "VIVA_GUIDE_Airline_Sorting_and_Ticket_Deletion.md",
+    )
+    if not os.path.isfile(md_path):
+        abort(404)
+    return send_file(
+        md_path,
+        as_attachment=True,
+        download_name="VIVA_GUIDE_Airline_Sorting_and_Ticket_Deletion.md",
+        mimetype="text/markdown",
+    )
