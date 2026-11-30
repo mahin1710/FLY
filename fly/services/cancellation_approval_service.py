@@ -336,7 +336,7 @@ def initiate_cancellation_request(
                 ref,
                 recipient_email,
                 "FLY - Verify Your Ticket Cancellation Request",
-                f"Cancellation OTP dispatched to {otp_service.mask_email(recipient_email)} for request {req_ref} (expires {otp_exp_iso} UTC).",
+                f"Cancellation OTP dispatched to {otp_service.mask_email(recipient_email)} for request {req_ref} (expires {database.format_local_dt(otp_exp_iso, include_tz=True)}).",
                 "SENT_SMTP" if delivery_mode == "SMTP_EMAIL" else "DEV_LOCAL_MAILBOX",
                 json.dumps({"requestRef": req_ref, "deliveryMode": delivery_mode}),
                 now_iso,

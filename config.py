@@ -198,6 +198,8 @@ class Config:
     LOCK_SWEEP_INTERVAL_SECONDS = int(os.environ.get("LOCK_SWEEP_INTERVAL_SECONDS", 30))
     MAX_SEATS_PER_BOOKING = int(os.environ.get("MAX_SEATS_PER_BOOKING", 9))
     BOOKING_TIMEZONE = os.environ.get("BOOKING_TIMEZONE", "Asia/Dhaka")
+    DISPLAY_TIMEZONE_OFFSET_HOURS = int(os.environ.get("DISPLAY_TIMEZONE_OFFSET_HOURS", 6))
+    DISPLAY_TIMEZONE_LABEL = (os.environ.get("DISPLAY_TIMEZONE_LABEL") or "GMT+6").strip()
 
     # Email / SMTP Delivery & OTP Verification (supports Brevo SMTP_* and legacy MAIL_* env vars)
     SMTP_HOST = (os.environ.get("SMTP_HOST") or os.environ.get("MAIL_SERVER") or "smtp-relay.brevo.com").strip()

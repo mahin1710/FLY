@@ -708,7 +708,7 @@ def send_admin_test_email(recipient_email: str, note: str = "", actor: Optional[
             {"label": "Triggered By", "value": actor_name},
             {"label": "SMTP Host", "value": f"{cfg.smtp_host}:{cfg.smtp_port} ({cfg.smtp_encryption})"},
             {"label": "Sender", "value": f"{cfg.smtp_from_name} <{cfg.smtp_from_email}>"},
-            {"label": "Timestamp (UTC)", "value": _now_iso()},
+            {"label": "Timestamp (GMT+6)", "value": database.format_local_dt(include_tz=True)},
         ],
         "cta_label": "Open Admin Operations",
         "cta_url": f"{cfg.app_base_url}/admin/emails",

@@ -124,7 +124,7 @@
       if (cReq) {
         const cBadge = (cStatus === 'REJECTED') ? 'fly-badge-danger' : (['CANCELLED', 'APPROVED'].includes(cStatus) ? 'fly-badge-success' : 'fly-badge-warning');
         const hist = Array.isArray(cReq.history) ? cReq.history : (Array.isArray(cReq.statusHistory) ? cReq.statusHistory : []);
-        const histText = hist.map(h => `${esc(h.to_status)} (${esc(h.created_at)})`).join(' → ');
+        const histText = hist.map(h => `${esc(h.to_status)} (${esc(window.FlyApi.formatGmt6(h.created_at))})`).join(' → ');
         cancelStatusBanner = `
           <div style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--surface-alt);font-size:0.8rem;">
             <span class="fly-badge ${cBadge}">${esc(cReq.progressLabel || cStatus)}</span>

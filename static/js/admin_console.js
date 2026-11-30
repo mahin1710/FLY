@@ -198,7 +198,7 @@
         <td style="padding:8px;">${esc(b.flightNumber)} (${esc(b.depIATA)} ➔ ${esc(b.arrIATA)})</td>
         <td style="padding:8px;"><span class="fly-badge">${esc(b.status)}</span></td>
         <td style="padding:8px;">${window.FlyApi.formatBDT(b.total_amount)}</td>
-        <td style="padding:8px;">${esc(b.created_at)}</td>
+        <td style="padding:8px;">${esc(window.FlyApi.formatGmt6(b.created_at))}</td>
       </tr>`).join('') || '<tr><td colspan="6" style="padding:14px;color:var(--text-muted);">No matching bookings.</td></tr>';
 
     const rBody = document.getElementById('admRefundsBody');
@@ -279,7 +279,7 @@
     const tbody = document.getElementById('admAuditLogsBody');
     tbody.innerHTML = (res.logs || []).map(l => `
       <tr style="border-bottom:1px solid var(--border-subtle);">
-        <td style="padding:8px;white-space:nowrap;">${esc(l.created_at)}</td>
+        <td style="padding:8px;white-space:nowrap;">${esc(window.FlyApi.formatGmt6(l.created_at))}</td>
         <td style="padding:8px;"><strong>${esc(l.event_type)}</strong></td>
         <td style="padding:8px;"><span class="fly-badge ${l.result === 'CONFLICT' ? 'fly-badge-danger' : 'fly-badge-success'}">${esc(l.result)}</span></td>
         <td style="padding:8px;">${esc(l.reservation_ref || ('Flight #' + (l.flight_id || '--')))}</td>
@@ -290,7 +290,7 @@
     if (qBody) {
       qBody.innerHTML = (qrRes.scans || []).map(s => `
         <tr style="border-bottom:1px solid var(--border-subtle);">
-          <td style="padding:8px;white-space:nowrap;">${esc(s.scanned_at)}</td>
+          <td style="padding:8px;white-space:nowrap;">${esc(window.FlyApi.formatGmt6(s.scanned_at))}</td>
           <td style="padding:8px;">${esc(s.ticket_number || '--')} (${esc(s.pnr_code || '--')})</td>
           <td style="padding:8px;"><span class="fly-badge">${esc(s.scan_result)}</span></td>
           <td style="padding:8px;">${esc(s.scan_source)}</td>
@@ -443,7 +443,7 @@
       const otpBadge = r.otp_verified ? '<span class="fly-badge fly-badge-success">OTP VERIFIED</span>' : '<span class="fly-badge fly-badge-warning">OTP PENDING</span>';
       return `
         <tr style="border-bottom:1px solid var(--border-subtle);">
-          <td style="padding:8px;font-family:var(--font-mono);"><strong>${esc(r.request_ref)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">${esc(r.created_at)}</div></td>
+          <td style="padding:8px;font-family:var(--font-mono);"><strong>${esc(r.request_ref)}</strong><div style="font-size:0.74rem;color:var(--text-muted);">${esc(window.FlyApi.formatGmt6(r.created_at))}</div></td>
           <td style="padding:8px;"><strong>${esc(r.booking_reference)}</strong> (${esc(r.pnr_code || '--')})<div style="font-size:0.74rem;color:var(--text-muted);">${esc(r.ticket_numbers || '--')}</div></td>
           <td style="padding:8px;"><strong>${esc(r.customerName || r.username || '--')}</strong><div style="font-size:0.74rem;color:var(--text-muted);">${esc(r.customerEmail || '--')}</div></td>
           <td style="padding:8px;">${esc(r.airlineName || '')} ${esc(r.flightNumber || r.flight_number || '')} (${esc(r.depIATA || '')} ➔ ${esc(r.arrIATA || '')})<div style="font-size:0.74rem;color:var(--text-muted);">Dep: ${esc(r.dep_datetime || '--')}</div></td>
@@ -478,15 +478,15 @@
         <div><strong>Customer:</strong> ${esc(r.customerName || r.username || '--')} (${esc(r.customerEmail || '--')})</div>
         <div><strong>Flight:</strong> ${esc(r.flight_number || '--')} (${esc(r.depIATA || '')} ➔ ${esc(r.arrIATA || '')})</div>
         <div><strong>Departure:</strong> ${esc(r.dep_datetime || '--')}</div>
-        <div><strong>OTP Verified:</strong> ${r.otp_verified ? ('Yes (' + esc(r.otp_verified_at || '') + ')') : 'Pending'}</div>
+        <div><strong>OTP Verified:</strong> ${r.otp_verified ? ('Yes (' + esc(window.FlyApi.formatGmt6(r.otp_verified_at || '')) + ')') : 'Pending'}</div>
         <div><strong>Original Price:</strong> ${window.FlyApi.formatBDT(r.originalAmountBDT || (r.original_amount_minor || 0) / 100)}</div>
         <div><strong>Refundable Snapshot:</strong> <strong>${window.FlyApi.formatBDT(r.refundableAmountBDT !== undefined ? r.refundableAmountBDT : (r.refundable_amount_minor || 0) / 100)}</strong></div>
       </div>
       <div><strong>Quote Breakdown Snapshot:</strong> ${items.map(q => `${esc(q.label)}: BDT ${(Number(q.amount_minor || 0) / 100).toFixed(2)}`).join(' &bull; ') || 'N/A'}</div>
       <div><strong>Reason:</strong> ${esc(r.reason || 'Passenger requested cancellation')}</div>
-      ${r.admin_decision_reason ? `<div><strong>Admin Decision Note:</strong> ${esc(r.admin_decision_reason)} (${esc(r.decided_at || '')})</div>` : ''}
-      ${hist.length ? `<div style="font-size:0.8rem;color:var(--text-muted);"><strong>Timeline:</strong> ${hist.map(h => `${esc(h.to_status)} (${esc(h.created_at)})`).join(' → ')}</div>` : ''}
-      ${logs.length ? `<div style="font-size:0.8rem;color:var(--text-muted);"><strong>Audit Logs:</strong> ${logs.map(l => `${esc(l.decision)} by ${esc(l.admin_role)} (${esc(l.created_at)}): ${esc(l.decision_reason)}`).join(' | ')}</div>` : ''}
+      ${r.admin_decision_reason ? `<div><strong>Admin Decision Note:</strong> ${esc(r.admin_decision_reason)} (${esc(window.FlyApi.formatGmt6(r.decided_at || ''))})</div>` : ''}
+      ${hist.length ? `<div style="font-size:0.8rem;color:var(--text-muted);"><strong>Timeline:</strong> ${hist.map(h => `${esc(h.to_status)} (${esc(window.FlyApi.formatGmt6(h.created_at))})`).join(' → ')}</div>` : ''}
+      ${logs.length ? `<div style="font-size:0.8rem;color:var(--text-muted);"><strong>Audit Logs:</strong> ${logs.map(l => `${esc(l.decision)} by ${esc(l.admin_role)} (${esc(window.FlyApi.formatGmt6(l.created_at))}): ${esc(l.decision_reason)}`).join(' | ')}</div>` : ''}
       ${canDecide ? `
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px;background:var(--bg-secondary);border-radius:10px;">
         <input type="text" id="admCancelDecisionNote" class="fly-input" placeholder="Admin decision note / rejection reason..." style="flex:1;min-width:240px;">
@@ -688,7 +688,7 @@
       const stCls = e.status === 'SENT' ? 'fly-badge-success' : (e.status === 'FAILED' ? 'fly-badge-danger' : '');
       const attachTags = [e.has_pdf_attachment ? 'PDF' : '', e.has_qr_attachment ? 'QR' : ''].filter(Boolean).join(' + ') || '—';
       return `<tr style="border-bottom:1px solid var(--border-subtle);">
-        <td style="padding:8px;white-space:nowrap;">${esc(e.created_at || '--')}</td>
+        <td style="padding:8px;white-space:nowrap;">${esc(e.created_at ? window.FlyApi.formatGmt6(e.created_at) : '--')}</td>
         <td style="padding:8px;"><span class="fly-badge">${esc(e.email_type)}</span></td>
         <td style="padding:8px;">${esc(e.recipient_email)}<div style="font-size:0.75rem;color:var(--text-muted);">${esc(e.subject || '')}</div></td>
         <td style="padding:8px;"><strong>${esc(e.pnr_code || '--')}</strong><div style="font-size:0.75rem;color:var(--text-muted);">${esc(e.booking_reference || '--')}</div></td>
@@ -723,7 +723,7 @@
         `<div><strong>PNR / Booking:</strong> ${esc(e.pnr_code || '--')} / ${esc(e.booking_reference || '--')}</div>` +
         `<div><strong>Provider Message ID:</strong> <code>${esc(e.provider_message_id || 'N/A')}</code></div>` +
         `<div><strong>Attempts:</strong> ${Number(e.attempt_count || 0)}</div>` +
-        `<div><strong>Sent At:</strong> ${esc(e.sent_at || '--')}</div>` +
+        `<div><strong>Sent At:</strong> ${esc(e.sent_at ? window.FlyApi.formatGmt6(e.sent_at) : '--')}</div>` +
       `</div>` +
       `<div style="margin-bottom:8px;"><strong>Subject:</strong> ${esc(e.subject || '')}</div>` +
       (e.last_error ? `<div class="fly-alert fly-alert-danger" style="margin-bottom:10px;"><strong>Delivery Error:</strong> ${esc(e.last_error)}</div>` : '') +

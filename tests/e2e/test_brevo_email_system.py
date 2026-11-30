@@ -243,7 +243,9 @@ class BrevoEmailSystemTestCase(unittest.TestCase):
             for _ in range(30):
                 for m in self.sink.messages[before_cnt:]:
                     dec = _decode_mime_summary(m["raw"])
-                    m_otp = re.search(r"\b(\d{6})\b", dec["text"] + "\n" + dec["html"])
+                    if "Payment Verification OTP" not in (dec.get("subject") or ""):
+                        continue
+                    m_otp = re.search(r"\b(\d{6})\b", dec["text"]) or re.search(r"\b(\d{6})\b", dec["html"])
                     if m_otp:
                         otp_code = m_otp.group(1)
                         break

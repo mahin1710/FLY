@@ -62,7 +62,7 @@
       hint.innerHTML = `A 6-digit verification OTP has been sent to <strong>${esc(maskedEmail || 'your registered email')}</strong>. Request Ref: <span style="font-family:var(--font-mono);">${esc(reqRef)}</span>`;
     }
     if (exp && expiresAt) {
-      exp.textContent = `OTP expires at ${expiresAt} UTC (5 minutes). Max 5 wrong attempts.`;
+      exp.textContent = `OTP expires at ${window.FlyApi.formatGmt6(expiresAt)} (5 minutes). Max 5 wrong attempts.`;
     }
     startResendCooldown(cooldownSeconds || 60);
     const inp = document.getElementById('cancelOtpInput');
@@ -159,7 +159,7 @@
       `;
 
       document.getElementById('rpQuoteBadge').textContent = q.quoteRef;
-      document.getElementById('rpQuoteExpiryNote').textContent = 'Quote expires (UTC): ' + q.expiresAt;
+      document.getElementById('rpQuoteExpiryNote').textContent = 'Quote expires: ' + window.FlyApi.formatGmt6(q.expiresAt);
       document.getElementById('rpWarningBox').textContent = 'Your ticket will not be cancelled immediately. Your cancellation request must first be verified through your registered email and approved by our administration team.';
       document.getElementById('rpFinalAmount').textContent = `${q.currency} ${Number(q.finalRefundBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 

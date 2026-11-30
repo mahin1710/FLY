@@ -135,23 +135,23 @@ def is_expired(expires_at_str) -> bool:
 
 def format_local_dt(dt_str: str = None, include_tz: bool = True) -> str:
     """
-    Converts a stored UTC '%Y-%m-%d %H:%M:%S' timestamp (or current time when None)
-    into the host machine's local timezone string (e.g. '2026-11-30 00:35:00 (UTC+06:00)').
+    Converts a stored UTC '%Y-%m-%d %H:%M:%S' timestamp (or current UTC time when None)
+    into the configured website display timezone (default GMT+6, e.g. '2026-11-30 11:22:00 (GMT+6)').
     """
     from datetime import timezone
+    tz_offset_hours = getattr(Config, "DISPLAY_TIMEZONE_OFFSET_HOURS", 6)
+    tz_label = getattr(Config, "DISPLAY_TIMEZONE_LABEL", "GMT+6") or "GMT+6"
+    target_tz = timezone(timedelta(hours=tz_offset_hours))
     if dt_str is None or not str(dt_str).strip():
-        local_dt = datetime.now().astimezone()
+        local_dt = datetime.now(timezone.utc).astimezone(target_tz)
     else:
         parsed = parse_dt_utc(dt_str)
         if not parsed:
             return str(dt_str)
-        local_dt = parsed.replace(tzinfo=timezone.utc).astimezone()
+        local_dt = parsed.replace(tzinfo=timezone.utc).astimezone(target_tz)
     base = local_dt.strftime("%Y-%m-%d %H:%M:%S")
     if include_tz:
-        tz_off = local_dt.strftime("%z")
-        if len(tz_off) == 5:
-            tz_off = f"UTC{tz_off[:3]}:{tz_off[3:]}"
-        return f"{base} ({tz_off})" if tz_off else base
+        return f"{base} ({tz_label})"
     return base
 
 

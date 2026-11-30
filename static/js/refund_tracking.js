@@ -46,8 +46,8 @@
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">ELIGIBLE REFUND</span><strong style="color:var(--accent-primary);">${esc(r.currency)} ${Number(r.amountBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">ORIGINAL METHOD</span><strong>${esc(r.paymentMethod)}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">DESTINATION</span><strong>${esc(r.refundDestination)}</strong></div>
-        <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">SUBMISSION DATE (UTC)</span><strong>${esc(r.requestedAt)}</strong></div>
-        <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">LAST UPDATE (UTC)</span><strong>${esc(r.updatedAt)}</strong></div>
+        <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">SUBMISSION DATE (GMT+6)</span><strong>${esc(window.FlyApi.formatGmt6(r.requestedAt))}</strong></div>
+        <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">LAST UPDATE (GMT+6)</span><strong>${esc(window.FlyApi.formatGmt6(r.updatedAt))}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.75rem;display:block;">SUPPLIER / GATEWAY REF</span><strong style="font-family:var(--font-mono);">${esc(r.supplierRef || 'N/A')} / ${esc(r.providerRef || 'Pending')}</strong></div>
       `;
       document.getElementById('rtWindowNotice').innerHTML = `
@@ -57,7 +57,7 @@
 
       const notifHtml = (r.notifications || []).map(n => `
         <div style="padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;font-size:0.82rem;">
-          <strong>${esc(n.subject)}</strong> (${esc(n.created_at)}) &mdash; ${esc(n.body_summary)}
+          <strong>${esc(n.subject)}</strong> (${esc(window.FlyApi.formatGmt6(n.created_at))}) &mdash; ${esc(n.body_summary)}
         </div>
       `).join('');
 
@@ -72,7 +72,7 @@
         <div style="padding:8px 10px;border-left:3px solid var(--accent-primary);background:var(--bg-secondary);border-radius:0 8px 8px 0;">
           <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--text-muted);">
             <strong>${esc(h.stage_label)}</strong>
-            <span>${esc(h.created_at)}</span>
+            <span>${esc(window.FlyApi.formatGmt6(h.created_at))}</span>
           </div>
           <div style="margin-top:2px;">${esc(h.note || h.to_status)}</div>
         </div>

@@ -80,8 +80,8 @@
         <div class="fly-field"><label class="fly-label">Flight Number</label><input type="text" id="cfFlightNum" class="fly-input" placeholder="e.g. BG-215"></div>
         <div class="fly-field"><label class="fly-label">From IATA *</label><input type="text" id="cfDepIata" class="fly-input" value="DAC" maxlength="3" required></div>
         <div class="fly-field"><label class="fly-label">To IATA *</label><input type="text" id="cfArrIata" class="fly-input" value="CXB" maxlength="3" required></div>
-        <div class="fly-field"><label class="fly-label">Departure (UTC) *</label><input type="datetime-local" id="cfDepDt" class="fly-input" required></div>
-        <div class="fly-field"><label class="fly-label">Arrival (UTC) *</label><input type="datetime-local" id="cfArrDt" class="fly-input" required></div>
+        <div class="fly-field"><label class="fly-label">Departure (GMT+6) *</label><input type="datetime-local" id="cfDepDt" class="fly-input" required></div>
+        <div class="fly-field"><label class="fly-label">Arrival (GMT+6) *</label><input type="datetime-local" id="cfArrDt" class="fly-input" required></div>
         <div class="fly-field"><label class="fly-label">Aircraft</label><input type="text" id="cfAircraft" class="fly-input" value="Boeing 737-800"></div>
         <div class="fly-field"><label class="fly-label">Economy Fare (BDT) *</label><input type="number" id="cfEconPrice" class="fly-input" value="4800" min="500" required></div>
         <button type="submit" class="fly-btn fly-btn-primary" style="height: 42px;">Add Flight</button>
@@ -311,7 +311,7 @@
       <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
         <thead>
           <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
-            <th style="padding: 8px;">Time (UTC)</th>
+            <th style="padding: 8px;">Time (GMT+6)</th>
             <th style="padding: 8px;">Event</th>
             <th style="padding: 8px;">Result</th>
             <th style="padding: 8px;">Ref / Flight</th>
@@ -326,7 +326,7 @@
       <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
         <thead>
           <tr style="text-align: left; border-bottom: 1px solid var(--border-subtle);">
-            <th style="padding: 8px;">Scanned At (UTC)</th>
+            <th style="padding: 8px;">Scanned At (GMT+6)</th>
             <th style="padding: 8px;">Ticket / PNR</th>
             <th style="padding: 8px;">Result</th>
             <th style="padding: 8px;">Source</th>

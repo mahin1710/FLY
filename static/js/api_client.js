@@ -119,6 +119,22 @@
     return 'BDT ' + Math.round(val).toLocaleString('en-US');
   }
 
+  function formatGmt6(dtStr, includeTz) {
+    if (!dtStr) return '--';
+    const raw = String(dtStr).trim();
+    if (!raw || raw.toUpperCase() === 'PENDING') return raw || '--';
+    if (raw.includes('(GMT+6)')) return raw;
+    if (raw.includes('(UTC+06:00)')) return raw.replace('(UTC+06:00)', '(GMT+6)');
+    const clean = raw.replace('T', ' ').replace('Z', '').split('.')[0];
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})[ ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return raw;
+    const utcMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || '0'));
+    const gmt6 = new Date(utcMs + 6 * 3600 * 1000);
+    const pad = n => String(n).padStart(2, '0');
+    const formatted = `${gmt6.getUTCFullYear()}-${pad(gmt6.getUTCMonth() + 1)}-${pad(gmt6.getUTCDate())} ${pad(gmt6.getUTCHours())}:${pad(gmt6.getUTCMinutes())}:${pad(gmt6.getUTCSeconds())}`;
+    return includeTz === false ? formatted : `${formatted} (GMT+6)`;
+  }
+
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -152,6 +168,7 @@
     clearSession: clearSession,
     refreshUser: refreshUser,
     formatBDT: formatBDT,
+    formatGmt6: formatGmt6,
     escapeHtml: escapeHtml,
     updateRoleNavVisibility: updateRoleNavVisibility
   };
