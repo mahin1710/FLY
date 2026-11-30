@@ -59,7 +59,7 @@
     if (otpBox) otpBox.classList.remove('is-hidden');
     if (initActions) initActions.classList.add('is-hidden');
     if (hint) {
-      hint.innerHTML = `A 6-digit verification OTP has been sent to <strong>${esc(maskedEmail || 'your registered email')}</strong>. Request Ref: <span style="font-family:var(--font-mono);">${esc(reqRef)}</span>`;
+      hint.innerHTML = `A 6-digit verification OTP has been sent to <strong>${esc(maskedEmail || 'your ticket purchase email')}</strong>. Request Ref: <span style="font-family:var(--font-mono);">${esc(reqRef)}</span>`;
     }
     if (exp && expiresAt) {
       exp.textContent = `OTP expires at ${window.FlyApi.formatGmt6(expiresAt)} (5 minutes). Max 5 wrong attempts.`;
@@ -160,7 +160,7 @@
 
       document.getElementById('rpQuoteBadge').textContent = q.quoteRef;
       document.getElementById('rpQuoteExpiryNote').textContent = 'Quote expires: ' + window.FlyApi.formatGmt6(q.expiresAt);
-      document.getElementById('rpWarningBox').textContent = 'Your ticket will not be cancelled immediately. Your cancellation request must first be verified through your registered email and approved by our administration team.';
+      document.getElementById('rpWarningBox').textContent = 'Your ticket will not be cancelled immediately. Your cancellation request must first be verified via OTP sent to the booking email used during ticket purchase and approved by our administration team.';
       document.getElementById('rpFinalAmount').textContent = `${q.currency} ${Number(q.finalRefundBDT || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
       if (activeReqRef) {

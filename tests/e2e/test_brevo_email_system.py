@@ -245,7 +245,7 @@ class BrevoEmailSystemTestCase(unittest.TestCase):
                     dec = _decode_mime_summary(m["raw"])
                     if "Payment Verification OTP" not in (dec.get("subject") or ""):
                         continue
-                    m_otp = re.search(r"\b(\d{6})\b", dec["text"]) or re.search(r"\b(\d{6})\b", dec["html"])
+                    m_otp = re.search(r"(?<![A-Za-z0-9-])(\d{6})(?![A-Za-z0-9-])", dec["text"]) or re.search(r"(?<![A-Za-z0-9-#])(\d{6})(?![A-Za-z0-9-])", dec["html"])
                     if m_otp:
                         otp_code = m_otp.group(1)
                         break
@@ -575,6 +575,73 @@ class BrevoEmailSystemTestCase(unittest.TestCase):
         body = list_res.get_json()
         self.assertGreaterEqual(body["stats"]["sentCount"], 1)
         self.assertNotIn("brevo_secret_key_not_leaked", str(body))
+
+    def test_07_purchase_and_cancellation_otp_use_checkout_email_not_login_default(self):
+        user, token, _ = self._register_fresh_user(f"custmail_{int(time.time()*1000)}")
+        headers = {"Authorization": f"Bearer {token}"}
+        seat_id = self.avail_seats[4]
+        purchase_email = f"checkout.buyer.{int(time.time()*1000)}@example.com"
+
+        h = self.client.post("/api/bookings/hold", headers=headers, json={"flightId": self.flight_id, "seatIds": [seat_id]}).get_json()
+        ref = h["bookingReference"]
+
+        # Updating details with blank contactEmail must NOT silently inject login email
+        upd = self.client.put(
+            f"/api/bookings/{ref}/details",
+            headers=headers,
+            json={"contactEmail": "", "contactPhone": "01711000444", "passengers": [{"firstName": "Custom", "lastName": "Buyer", "passengerType": "ADULT", "seatId": seat_id}]},
+        )
+        self.assertEqual(upd.status_code, 200, upd.get_json())
+        b_get = self.client.get(f"/api/bookings/{ref}", headers=headers).get_json()
+        self.assertEqual((b_get.get("contact_email") or ""), "")
+
+        # Customer provides custom purchase email -> Purchase OTP goes to custom email
+        prev_host, prev_port, prev_tls = Config.SMTP_HOST, Config.SMTP_PORT, Config.SMTP_USE_TLS
+        Config.SMTP_HOST = "127.0.0.1"
+        Config.SMTP_PORT = self.sink.port
+        Config.SMTP_USE_TLS = False
+        try:
+            self.sink.messages.clear()
+            otp_res = self.client.post(f"/api/bookings/{ref}/payment-otp", headers=headers, json={"email": purchase_email})
+            self.assertEqual(otp_res.status_code, 200, otp_res.get_json())
+            pay_rcpts = " ".join(rcpt for m in self.sink.messages for rcpt in m["rcpts"])
+            self.assertIn(purchase_email, pay_rcpts)
+            self.assertNotIn(user["email"], pay_rcpts)
+
+            otp_code = None
+            for m in self.sink.messages:
+                dec = _decode_mime_summary(m["raw"])
+                if "Payment Verification OTP" in (dec.get("subject") or ""):
+                    m_otp = re.search(r"(?<![A-Za-z0-9-])(\d{6})(?![A-Za-z0-9-])", dec["text"])
+                    if m_otp:
+                        otp_code = m_otp.group(1)
+                        break
+            self.assertIsNotNone(otp_code)
+
+            conf = self.client.post(
+                "/api/bookings/confirm",
+                headers=headers,
+                json={"bookingReference": ref, "paymentMethod": "CARD", "scenario": "SIMULATE_SUCCESS", "otpCode": otp_code},
+            )
+            self.assertEqual(conf.status_code, 200, conf.get_json())
+
+            # Cancellation OTP must go to the purchase email (purchase_email), NOT login account email
+            q_res = self.client.post("/api/cancellations/quote", headers=headers, json={"bookingReference": ref, "cancellationType": "VOLUNTARY"})
+            self.assertEqual(q_res.status_code, 200, q_res.get_json())
+            quote_id = q_res.get_json()["quoteId"]
+
+            self.sink.messages.clear()
+            init_res = self.client.post(
+                "/api/cancellations/requests/initiate",
+                headers=headers,
+                json={"bookingReference": ref, "quoteId": quote_id, "customerAgreed": True, "reason": "Test purchase email OTP"},
+            )
+            self.assertEqual(init_res.status_code, 201, init_res.get_json())
+            can_rcpts = " ".join(rcpt for m in self.sink.messages for rcpt in m["rcpts"])
+            self.assertIn(purchase_email, can_rcpts)
+            self.assertNotIn(user["email"], can_rcpts)
+        finally:
+            Config.SMTP_HOST, Config.SMTP_PORT, Config.SMTP_USE_TLS = prev_host, prev_port, prev_tls
 
 
 if __name__ == "__main__":

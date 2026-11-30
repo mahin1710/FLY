@@ -335,7 +335,8 @@ def api_update_booking_details(booking_ref):
         meal_fee = float(data.get("mealFee") or 0.0)
         insurance = bool(data.get("insurance", False))
         promo_code = (data.get("promoCode") or "").strip() or None
-        contact_email = (data.get("contactEmail") or booking["contact_email"] or user.get("email") or "").strip()
+        raw_contact_email = data.get("contactEmail")
+        contact_email = (raw_contact_email if raw_contact_email is not None else (booking["contact_email"] or "")).strip()
         contact_phone = (data.get("contactPhone") or booking["contact_phone"] or "").strip()
         extras_data = data.get("extrasData") if data.get("extrasData") is not None else {
             "extraBaggageKg": weight,

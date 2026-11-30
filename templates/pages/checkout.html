@@ -50,7 +50,7 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; border-top: 1px solid var(--border-subtle); padding-top: 14px;">
           <div class="fly-field">
             <label for="contactEmail" class="fly-label">Booking Contact Email *</label>
-            <input type="email" id="contactEmail" class="fly-input" placeholder="e-ticket@example.com" required>
+            <input type="email" id="contactEmail" class="fly-input" autocomplete="off" placeholder="Enter email for OTP & e-ticket" required>
           </div>
           <div class="fly-field">
             <label for="contactPhone" class="fly-label">Contact Mobile *</label>
@@ -112,7 +112,7 @@
             <div>
               <strong style="font-size: 0.94rem;">Email OTP Confirmation Required</strong>
               <div style="font-size: 0.8rem; color: var(--text-muted);">
-                Send a 6-digit single-use verification OTP to your Booking Contact Email before confirming payment.
+                Send a 6-digit single-use verification OTP to the Booking Contact Email entered above before confirming payment.
               </div>
             </div>
             <button type="button" id="btnSendPaymentOtp" class="fly-btn fly-btn-outline">Send Email OTP</button>

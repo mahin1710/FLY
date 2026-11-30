@@ -95,8 +95,7 @@
       document.getElementById('checkoutSeatsBadge').textContent =
         `Locked Seats (${b.cabin_class || 'Economy'}): ${b.seatNumbers || '--'}`;
 
-      const user = window.FlyApi.getUser() || {};
-      document.getElementById('contactEmail').value = b.contact_email || b.emailAddress || user.email || '';
+      document.getElementById('contactEmail').value = b.contact_email || '';
       document.getElementById('contactPhone').value = b.contact_phone || '';
 
       try {
@@ -562,8 +561,10 @@
           }
         }
       }
-      if (!document.getElementById('contactEmail').value.trim()) {
-        showAlert('Booking contact email is required.', true);
+      const emailVal = document.getElementById('contactEmail').value.trim();
+      if (!emailVal || !emailVal.includes('@') || !emailVal.split('@')[1].includes('.')) {
+        showAlert('Please enter a valid Booking Contact Email for your OTP and e-ticket.', true);
+        document.getElementById('contactEmail').focus();
         return;
       }
 

@@ -1348,7 +1348,7 @@ def confirm_cancellation_and_initiate_refund(
         _queue_notification(
             cursor,
             ref,
-            booking["accountEmail"],
+            (booking["contact_email"] or booking["accountEmail"] or "").strip(),
             f"FLY Cancellation & Refund Update — {ref}",
             f"Cancellation {can_ref} ({can_status}). Refund {refund_ref} ({format_bdt_minor(refund_minor)}) current status: {final_rf_status}.",
             {"cancellationRef": can_ref, "refundRef": refund_ref, "refundStatus": final_rf_status},
