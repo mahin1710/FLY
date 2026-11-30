@@ -221,6 +221,9 @@
       if (err.code === 'QUOTE_EXPIRED') {
         showAlert(err.message + ' Refreshing quote now...', true);
         await loadQuote();
+      } else if (err.code === 'DUPLICATE_CANCELLATION_REQUEST' && err.data && err.data.existingStatus === 'OTP_PENDING' && err.data.existingRequestRef) {
+        showAlert('Resuming pending OTP verification (' + err.data.existingRequestRef + '). Enter your 6-digit OTP or click Resend OTP.', false);
+        revealOtpStep(err.data.existingRequestRef, '', 0, '');
       } else {
         showAlert(err.message || 'Could not initiate cancellation OTP.', true);
       }
