@@ -64,7 +64,14 @@ def sanitize_smtp_error(exc: Exception, cfg: EmailConfig) -> str:
         if secret and len(secret) >= 3:
             msg = msg.replace(secret, "***REDACTED***")
     if isinstance(exc, smtplib.SMTPAuthenticationError):
-        return f"SMTP authentication rejected ({exc.smtp_code}): check Brevo SMTP login/key."
+        raw_err = exc.smtp_error.decode("utf-8", errors="replace") if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error or "")
+        for secret in (cfg.smtp_password, cfg.smtp_username):
+            if secret and len(secret) >= 3:
+                raw_err = raw_err.replace(secret, "***REDACTED***")
+        detail = raw_err.strip() or "check Brevo SMTP login/key."
+        if exc.smtp_code == 525 or "unauthorized ip" in detail.lower():
+            return f"SMTP authentication rejected ({exc.smtp_code}): {detail} — Add your IP or disable IP restriction in Brevo Security -> Authorized IPs."
+        return f"SMTP authentication rejected ({exc.smtp_code}): {detail}"
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         return "Recipient email address was rejected by the SMTP relay."
     if isinstance(exc, smtplib.SMTPConnectError):
