@@ -67,7 +67,7 @@
     if (role === 'AIRLINE_ADMIN' || role === 'SYSTEM_ADMIN' || role === 'SUPER_ADMIN') {
       return '/admin';
     }
-    return '/my-bookings';
+    return '/';
   }
 
   if (tabLoginBtn) tabLoginBtn.addEventListener('click', function () { switchTab('login'); });

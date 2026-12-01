@@ -11,6 +11,9 @@ pages_bp = Blueprint("pages", __name__)
 
 @pages_bp.route("/")
 def home_page():
+    from fly.middleware.auth import get_current_user
+    if not get_current_user():
+        return redirect("/login?next=/")
     return render_template("pages/home.html")
 
 
